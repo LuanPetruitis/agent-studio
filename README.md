@@ -41,10 +41,12 @@ agent-studio/
 ├── backend/        # API FastAPI: runtime do agente, RAG, ferramentas, evals
 ├── frontend/       # Next.js: construtor de agente, playground, chat, métricas
 ├── demo-apis/      # API fake usada pelos agentes de demonstração
+├── infra/          # scripts de infraestrutura (init do Postgres)
 ├── docs/
 │   ├── tutorial/   # um capítulo por etapa do projeto
 │   ├── decisoes/   # ADRs (registros de decisão de arquitetura)
 │   └── linkedin/   # rascunhos de posts
+├── docker-compose.yml
 ├── .env.example    # variáveis de ambiente necessárias (copie para .env)
 └── PLANO.md
 ```
@@ -55,9 +57,10 @@ agent-studio/
 
 ```bash
 cp .env.example .env
+docker compose up -d --wait db   # Postgres + pgvector em localhost:5433
 ```
 
-Os demais comandos (`docker compose up`) entram na Etapa 07 da Fase 0.
+Backend e frontend entram no Compose na Etapa 07 da Fase 0.
 
 ## Licença
 
