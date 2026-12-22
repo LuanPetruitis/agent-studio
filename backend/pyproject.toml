@@ -11,3 +11,46 @@ dependencies = [
     "sqlalchemy[asyncio]>=2.1.10",
     "uvicorn[standard]>=0.58.0",
 ]
+
+[dependency-groups]
+dev = [
+    "httpx>=0.29.0",
+    "mypy>=2.5.0",
+    "pytest>=9.2.0",
+    "pytest-asyncio>=1.5.0",
+    "ruff>=0.17.8",
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+addopts = ["--strict-markers", "--import-mode=importlib"]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+markers = ["integration: needs a running Postgres (docker compose up -d --wait db)"]
+
+[tool.ruff]
+line-length = 100
+
+[tool.ruff.lint]
+select = [
+    "E", "W", "F", # pycodestyle and pyflakes: style and real mistakes
+    "I",           # import order
+    "UP",          # modern Python syntax
+    "B",           # common bugs
+    "ASYNC",       # blocking calls inside async functions
+    "SIM",         # simplifications
+    "RUF",         # ruff's own rules
+]
+
+[tool.mypy]
+strict = true
+files = ["app", "tests", "migrations"]
+plugins = ["pydantic.mypy"]
+# tells tests/conftest.py and tests/integration/conftest.py apart
+explicit_package_bases = true
+
+[tool.pydantic-mypy]
+# without this, Model(field=wrong_type) is only caught at runtime
+init_typed = true
+init_forbid_extra = true
