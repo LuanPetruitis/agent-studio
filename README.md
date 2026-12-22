@@ -1,5 +1,7 @@
 # Agent Studio
 
+[![CI](https://github.com/LuanPetruitis/agent-studio/actions/workflows/ci.yml/badge.svg)](https://github.com/LuanPetruitis/agent-studio/actions/workflows/ci.yml)
+
 Plataforma no-code para criar agentes de IA que respondem em chats: você configura o prompt,
 sobe documentos, cadastra APIs, testa no playground e acompanha métricas.
 
