@@ -51,7 +51,7 @@ agent-studio/
 └── PLANO.md
 ```
 
-> As pastas `frontend/` e `demo-apis/` são criadas nas etapas em que ganham código.
+> A pasta `demo-apis/` é criada na etapa em que ganha código.
 
 ## Como rodar
 
@@ -65,11 +65,26 @@ uv run alembic upgrade head       # aplica as migrations
 uv run python -m app             # API em localhost:8000 (documentação em /docs)
 ```
 
+Em outro terminal, o frontend:
+
+```bash
+cd frontend
+npm ci
+npm run dev                      # página em http://localhost:3000
+```
+
 Verificações do backend (os testes de integração precisam do banco no ar):
 
 ```bash
 cd backend
 uv run ruff check . && uv run ruff format --check . && uv run mypy && uv run pytest
+```
+
+Verificações do frontend:
+
+```bash
+cd frontend
+npm run lint && npm run typecheck && npm test && npm run build
 ```
 
 Backend e frontend entram no Compose na Etapa 07 da Fase 0.
