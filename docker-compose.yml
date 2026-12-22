@@ -1,5 +1,6 @@
-# Agent Studio — local infrastructure
-# Usage: docker compose up -d   (reads variables from .env)
+# Agent Studio — local development stack
+# Usage: docker compose up --build   (reads variables from .env)
+# Ports are bound to 127.0.0.1, so other devices on the network cannot reach them.
 
 services:
   db:
@@ -12,7 +13,7 @@ services:
       POSTGRES_DB: ${POSTGRES_DB:?set POSTGRES_DB in .env}
     ports:
       # host:container — the container always listens on 5432 internally
-      - "${POSTGRES_PORT:-5433}:5432"
+      - "127.0.0.1:${POSTGRES_PORT:-5433}:5432"
     volumes:
       - pgdata:/var/lib/postgresql/data
       # scripts in this folder run once, when the data volume is first created
@@ -23,6 +24,58 @@ services:
       timeout: 3s
       retries: 10
       start_period: 10s
+
+  # Applies pending migrations and exits; the backend waits for it
+  migrate:
+    build: ./backend
+    image: agent-studio-backend
+    command: ["alembic", "upgrade", "head"]
+    environment: &backend-env
+      ENVIRONMENT: ${ENVIRONMENT:-development}
+      # "db" is the service name, resolved by the compose network
+      DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB}
+      CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:3000}
+    volumes:
+      - ./backend/app:/app/app:ro
+      - ./backend/migrations:/app/migrations:ro
+    healthcheck:
+      disable: true
+    depends_on:
+      db:
+        condition: service_healthy
+
+  backend:
+    build: ./backend
+    image: agent-studio-backend
+    restart: unless-stopped
+    environment: *backend-env
+    ports:
+      - "127.0.0.1:${BACKEND_PORT:-8000}:8000"
+    volumes:
+      # hot reload: the container sees the files you edit
+      - ./backend/app:/app/app:ro
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+
+  frontend:
+    build:
+      context: ./frontend
+      target: dev
+    restart: unless-stopped
+    environment:
+      # called by the browser, which is outside the compose network: localhost, not "backend"
+      NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-http://localhost:8000}
+    ports:
+      - "127.0.0.1:${FRONTEND_PORT:-3000}:3000"
+    volumes:
+      - ./frontend/src:/app/src:ro
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000').then(r => process.exit(r.ok ? 0 : 1), () => process.exit(1))"]
+      interval: 10s
+      timeout: 8s
+      retries: 6
+      start_period: 20s
 
 volumes:
   pgdata:
