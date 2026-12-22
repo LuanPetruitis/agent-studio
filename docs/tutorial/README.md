@@ -10,3 +10,4 @@ Capítulos de estudo gerados a cada etapa do projeto. Siga na ordem.
 | 0 | 04 | [Backend conectado ao banco](fase-00-etapa-04-sqlalchemy-alembic.md) | SQLAlchemy assíncrono, pool, migrations, readiness |
 | 0 | 05 | [Testes e qualidade do backend](fase-00-etapa-05-testes-qualidade.md) | pytest, fixtures, mocks, ruff, mypy, teste de mutação |
 | 0 | 06 | [Frontend Next.js](fase-00-etapa-06-frontend-nextjs.md) | Server × Client Components, CORS, shadcn/ui, testes de componente |
+| 0 | 07 | [Tudo no Docker Compose](fase-00-etapa-07-docker-compose-completo.md) | Multi-stage, camadas, rede, ordem de partida, hot reload, Makefile |

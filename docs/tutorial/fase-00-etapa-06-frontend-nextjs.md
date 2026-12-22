@@ -165,7 +165,7 @@ Abra http://localhost:3000.
 | Tudo certo | — | No ar · Conectado · 1.0.0 |
 | Banco parado | `docker compose stop db` e "Verificar de novo" | No ar · Fora do ar · Indisponível |
 | API parada | Ctrl+C no backend | "Não foi possível falar com a API" |
-| CORS bloqueado | `npm run build && npx next start -p 3001` e abrir a porta 3001 | a mesma mensagem |
+| CORS bloqueado | no frontend, `npm run dev -- -p 3001` e abrir a porta 3001 | a mesma mensagem |
 
 No caso do CORS, o console do navegador (F12) mostra:
 ```
