@@ -146,6 +146,9 @@ app = create_app()
 O padrão **application factory**: uma função monta o app, o que permite criar uma instância nova em
 cada teste. A variável `app` é a que o Uvicorn procura em `"app.main:app"` (`módulo:variável`).
 
+> **Atualização:** na [Etapa 06](fase-00-etapa-06-frontend-nextjs.md) a variável `app` saiu, e o
+> Uvicorn passou a chamar a função direto, com `"app.main:create_app"` e `factory=True`.
+
 ### 3.6 `app/__main__.py`
 
 Executado por `python -m app`. Lê a configuração **antes** de subir o servidor, então um valor
