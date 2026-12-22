@@ -16,7 +16,7 @@ sobe documentos, cadastra APIs, testa no playground e acompanha métricas.
 
 | Fase | Tema | Status |
 |---|---|---|
-| 0 | Base (monorepo, Docker, FastAPI, Next.js, CI) | 🚧 em andamento |
+| 0 | Base (monorepo, Docker, FastAPI, Next.js, CI) | ✅ concluída |
 | 1 | Agente simples (chat com streaming) | ⏳ |
 | 2 | RAG (documentos, busca híbrida, citações) | ⏳ |
 | 3 | Ferramentas (tool use, cofre de chaves) | ⏳ |
