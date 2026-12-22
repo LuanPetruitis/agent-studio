@@ -61,6 +61,7 @@ docker compose up -d --wait db   # Postgres + pgvector em localhost:5433
 
 cd backend
 uv sync
+uv run alembic upgrade head       # aplica as migrations
 uv run python -m app             # API em localhost:8000 (documentação em /docs)
 ```
 
