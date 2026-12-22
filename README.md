@@ -47,6 +47,7 @@ agent-studio/
 │   ├── decisoes/   # ADRs (registros de decisão de arquitetura)
 │   └── linkedin/   # rascunhos de posts
 ├── docker-compose.yml
+├── Makefile        # atalhos do dia a dia
 ├── .env.example    # variáveis de ambiente necessárias (copie para .env)
 └── PLANO.md
 ```
@@ -55,39 +56,27 @@ agent-studio/
 
 ## Como rodar
 
-```bash
-cp .env.example .env
-docker compose up -d --wait db   # Postgres + pgvector em localhost:5433
-
-cd backend
-uv sync
-uv run alembic upgrade head       # aplica as migrations
-uv run python -m app             # API em localhost:8000 (documentação em /docs)
-```
-
-Em outro terminal, o frontend:
+Você só precisa do Docker:
 
 ```bash
-cd frontend
-npm ci
-npm run dev                      # página em http://localhost:3000
+make up      # sobe banco, migrations, API e frontend
 ```
 
-Verificações do backend (os testes de integração precisam do banco no ar):
+- Página: http://localhost:3000
+- API: http://localhost:8000/docs
+- Banco: `localhost:5433`
+
+Os arquivos em `backend/app` e `frontend/src` recarregam sozinhos ao serem editados. O comando cria
+o `.env` a partir do `.env.example` na primeira vez. Rode `make` para ver todos os atalhos.
+
+### Verificações
+
+Rodam na sua máquina e precisam do [uv](https://docs.astral.sh/uv/) e do Node.js:
 
 ```bash
-cd backend
-uv run ruff check . && uv run ruff format --check . && uv run mypy && uv run pytest
+(cd backend && uv sync) && (cd frontend && npm ci)   # só na primeira vez
+make check                                           # lint, tipos, testes e build
 ```
-
-Verificações do frontend:
-
-```bash
-cd frontend
-npm run lint && npm run typecheck && npm test && npm run build
-```
-
-Backend e frontend entram no Compose na Etapa 07 da Fase 0.
 
 ## Licença
 
