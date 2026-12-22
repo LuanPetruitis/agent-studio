@@ -4,6 +4,8 @@ from alembic.config import Config
 from fastapi import FastAPI
 from httpx import AsyncClient
 
+from app.core.config import get_settings
+
 pytestmark = pytest.mark.integration
 
 
@@ -30,6 +32,7 @@ async def test_health_with_unreachable_database(
 ) -> None:
     # nothing listens on port 1, so the real driver gets a real connection error
     monkeypatch.setenv("DATABASE_URL", "postgresql+asyncpg://user:pass@127.0.0.1:1/db")
+    get_settings.cache_clear()
 
     async with app.router.lifespan_context(app):
         response = await client.get("/health")

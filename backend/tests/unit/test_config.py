@@ -10,7 +10,7 @@ DATABASE_URL = "postgresql+asyncpg://user:topsecret@localhost:5433/db"
 def isolated_environment(monkeypatch: pytest.MonkeyPatch) -> None:
     """Ignore the developer's .env file and shell variables."""
     monkeypatch.setitem(Settings.model_config, "env_file", None)
-    for name in ("ENVIRONMENT", "BACKEND_PORT"):
+    for name in ("ENVIRONMENT", "BACKEND_PORT", "CORS_ORIGINS"):
         monkeypatch.delenv(name, raising=False)
     monkeypatch.setenv("DATABASE_URL", DATABASE_URL)
 
@@ -45,6 +45,12 @@ def test_rejects_invalid_values(monkeypatch: pytest.MonkeyPatch, name: str, valu
         Settings()
 
     assert error.value.errors()[0]["loc"] == (name.lower(),)
+
+
+def test_splits_cors_origins(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("CORS_ORIGINS", "http://localhost:3000, https://app.example.com/,")
+
+    assert Settings().cors_origins == ["http://localhost:3000", "https://app.example.com"]
 
 
 def test_requires_database_url(monkeypatch: pytest.MonkeyPatch) -> None:
