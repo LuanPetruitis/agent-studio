@@ -1,0 +1,10 @@
+[project]
+name = "agent-studio-backend"
+version = "0.1.0"
+description = "Agent Studio API"
+requires-python = ">=3.12"
+dependencies = [
+    "fastapi>=0.168.4",
+    "pydantic-settings>=2.16.4",
+    "uvicorn[standard]>=0.58.0",
+]
