@@ -51,13 +51,17 @@ agent-studio/
 └── PLANO.md
 ```
 
-> As pastas `backend/`, `frontend/` e `demo-apis/` são criadas nas etapas em que ganham código.
+> As pastas `frontend/` e `demo-apis/` são criadas nas etapas em que ganham código.
 
 ## Como rodar
 
 ```bash
 cp .env.example .env
 docker compose up -d --wait db   # Postgres + pgvector em localhost:5433
+
+cd backend
+uv sync
+uv run python -m app             # API em localhost:8000 (documentação em /docs)
 ```
 
 Backend e frontend entram no Compose na Etapa 07 da Fase 0.
