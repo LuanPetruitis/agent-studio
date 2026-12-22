@@ -65,6 +65,13 @@ uv run alembic upgrade head       # aplica as migrations
 uv run python -m app             # API em localhost:8000 (documentação em /docs)
 ```
 
+Verificações do backend (os testes de integração precisam do banco no ar):
+
+```bash
+cd backend
+uv run ruff check . && uv run ruff format --check . && uv run mypy && uv run pytest
+```
+
 Backend e frontend entram no Compose na Etapa 07 da Fase 0.
 
 ## Licença
