@@ -10,7 +10,7 @@ DATABASE_URL = "postgresql+asyncpg://user:topsecret@localhost:5433/db"
 def isolated_environment(monkeypatch: pytest.MonkeyPatch) -> None:
     """Ignore the developer's .env file and shell variables."""
     monkeypatch.setitem(Settings.model_config, "env_file", None)
-    for name in ("ENVIRONMENT", "BACKEND_PORT", "CORS_ORIGINS"):
+    for name in ("ENVIRONMENT", "BACKEND_HOST", "BACKEND_PORT", "CORS_ORIGINS"):
         monkeypatch.delenv(name, raising=False)
     monkeypatch.setenv("DATABASE_URL", DATABASE_URL)
 
@@ -19,6 +19,7 @@ def test_uses_defaults() -> None:
     settings = Settings()
 
     assert settings.environment == "development"
+    assert settings.backend_host == "127.0.0.1"
     assert settings.backend_port == 8000
 
 

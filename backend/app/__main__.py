@@ -10,7 +10,7 @@ def main() -> None:
     uvicorn.run(
         "app.main:create_app",
         factory=True,
-        host="127.0.0.1",
+        host=settings.backend_host,
         port=settings.backend_port,
         reload=settings.environment == "development",
     )

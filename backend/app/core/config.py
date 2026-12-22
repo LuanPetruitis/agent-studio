@@ -22,6 +22,8 @@ class Settings(BaseSettings):
     )
 
     environment: Literal["development", "test", "production"] = "development"
+    # only this machine by default; the container sets 0.0.0.0 to accept outside traffic
+    backend_host: str = "127.0.0.1"
     backend_port: int = Field(default=8000, ge=1, le=65535)
     # NoDecode: lists are read as JSON by default, but we use a comma-separated value
     cors_origins: Annotated[list[str], NoDecode] = ["http://localhost:3000"]
