@@ -13,3 +13,4 @@ Capítulos de estudo gerados a cada etapa do projeto. Siga na ordem.
 | 0 | 07 | [Tudo no Docker Compose](fase-00-etapa-07-docker-compose-completo.md) | Multi-stage, camadas, rede, ordem de partida, hot reload, Makefile |
 | 0 | 08 | [CI no GitHub Actions](fase-00-etapa-08-ci-github-actions.md) | Integração contínua, services, smoke test, segurança do CI |
 | 0 | 09 | [Revisão da fase](fase-00-etapa-09-revisao.md) | O caminho de uma requisição, autoavaliação, como contar o projeto |
+| 1 | 01 | [Tabelas do agente](fase-01-etapa-01-tabelas-do-agente.md) | Prompt como código, versões imutáveis, chaves compostas e adiadas, revisão de migrations |
