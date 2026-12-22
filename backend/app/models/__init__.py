@@ -1,5 +1,7 @@
 """Database models. Import every model here so Alembic can detect it."""
 
+from app.models.agent import Agent, AgentVersion
 from app.models.base import Base
+from app.models.workspace import Workspace
 
-__all__ = ["Base"]
+__all__ = ["Agent", "AgentVersion", "Base", "Workspace"]
