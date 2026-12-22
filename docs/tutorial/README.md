@@ -6,3 +6,4 @@ Capítulos de estudo gerados a cada etapa do projeto. Siga na ordem.
 |---|---|---|---|
 | 0 | 01 | [Estrutura do monorepo](fase-00-etapa-01-estrutura-monorepo.md) | Monorepo, 12-factor, `.env`, `.gitignore` |
 | 0 | 02 | [Postgres + pgvector no Docker](fase-00-etapa-02-postgres-pgvector-docker.md) | Docker Compose, volumes, healthcheck, embeddings, distância de cosseno |
+| 0 | 03 | [Backend FastAPI](fase-00-etapa-03-backend-fastapi.md) | uv, ASGI, async, Pydantic, configuração tipada |
