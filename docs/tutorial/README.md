@@ -12,3 +12,4 @@ Capítulos de estudo gerados a cada etapa do projeto. Siga na ordem.
 | 0 | 06 | [Frontend Next.js](fase-00-etapa-06-frontend-nextjs.md) | Server × Client Components, CORS, shadcn/ui, testes de componente |
 | 0 | 07 | [Tudo no Docker Compose](fase-00-etapa-07-docker-compose-completo.md) | Multi-stage, camadas, rede, ordem de partida, hot reload, Makefile |
 | 0 | 08 | [CI no GitHub Actions](fase-00-etapa-08-ci-github-actions.md) | Integração contínua, services, smoke test, segurança do CI |
+| 0 | 09 | [Revisão da fase](fase-00-etapa-09-revisao.md) | O caminho de uma requisição, autoavaliação, como contar o projeto |
