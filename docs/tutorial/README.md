@@ -8,3 +8,4 @@ Capítulos de estudo gerados a cada etapa do projeto. Siga na ordem.
 | 0 | 02 | [Postgres + pgvector no Docker](fase-00-etapa-02-postgres-pgvector-docker.md) | Docker Compose, volumes, healthcheck, embeddings, distância de cosseno |
 | 0 | 03 | [Backend FastAPI](fase-00-etapa-03-backend-fastapi.md) | uv, ASGI, async, Pydantic, configuração tipada |
 | 0 | 04 | [Backend conectado ao banco](fase-00-etapa-04-sqlalchemy-alembic.md) | SQLAlchemy assíncrono, pool, migrations, readiness |
+| 0 | 05 | [Testes e qualidade do backend](fase-00-etapa-05-testes-qualidade.md) | pytest, fixtures, mocks, ruff, mypy, teste de mutação |
