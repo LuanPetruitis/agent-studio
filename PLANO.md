@@ -101,7 +101,7 @@ Um usuário **sem experiência técnica** consegue, em poucos minutos:
 |---|---|---|
 | Frontend | Next.js, TypeScript, Tailwind, shadcn/ui | Padrão de mercado |
 | Backend | Python 3.12, FastAPI, SQLAlchemy, Pydantic | Ecossistema de IA é Python |
-| LLM | Anthropic SDK (`anthropic`), Claude Opus 5.5 como padrão; Haiku 5.5 para tarefas baratas (juiz de eval, classificação) | Tool use, citações, cache de prompt |
+| LLM | Anthropic SDK (`anthropic`), Claude Opus 5.6 como padrão; Haiku 5.5 para tarefas baratas (juiz de eval, classificação) | Tool use, citações, cache de prompt |
 | Embeddings | Voyage AI **ou** modelo local (sentence-transformers / `bge-m3`) | Anthropic não tem embeddings próprios; local = custo zero |
 | Vetores | **pgvector** (ver decisão em §8) | Um banco só, transações, busca híbrida |
 | Fila | Redis + arq (ou Celery) | Processamento de documentos fora da requisição |
