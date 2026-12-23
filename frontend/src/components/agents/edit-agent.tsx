@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 
+import { AgentAvatar } from "@/components/agents/agent-avatar";
 import { AgentForm } from "@/components/agents/agent-form";
 import { VersionHistory } from "@/components/agents/version-history";
 import { Chat } from "@/components/chat/chat";
@@ -18,6 +19,7 @@ import {
   updateAgent,
 } from "@/lib/agents";
 import { ApiError } from "@/lib/api";
+import { cn } from "@/lib/utils";
 
 type State =
   | { kind: "loading" }
@@ -26,13 +28,20 @@ type State =
   | { kind: "missing" }
   | { kind: "failed" };
 
+const TABS = [
+  { id: "config", label: "Configuração" },
+  { id: "versions", label: "Versões" },
+  // On large screens the chat is always beside the other tabs
+  { id: "chat", label: "Testar", className: "lg:hidden" },
+] as const;
+
 let loads = 0;
 
 export function AgentEditor({ id }: { id: string }) {
   const [state, setState] = useState<State>({ kind: "loading" });
   const [attempt, setAttempt] = useState(0);
   const [unsaved, setUnsaved] = useState(false);
-  const [historyOpen, setHistoryOpen] = useState(false);
+  const [tab, setTab] = useState<(typeof TABS)[number]["id"]>("config");
 
   useEffect(() => {
     const controller = new AbortController();
@@ -102,24 +111,38 @@ export function AgentEditor({ id }: { id: string }) {
   const refresh = () => setAttempt((current) => current + 1);
 
   return (
-    <div className="grid items-start gap-8 lg:grid-cols-2">
+    <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)]">
       <div className="min-w-0 space-y-6">
-        <header className="space-y-2">
-          <h1 className="text-2xl font-semibold tracking-tight break-words">{agent.name}</h1>
-          <div className="flex items-center gap-2">
-            <Badge variant="outline">versão {agent.current_version.number}</Badge>
-            {agent.archived_at && <Badge variant="secondary">arquivado</Badge>}
-            <Button
-              variant="outline"
-              size="sm"
-              aria-expanded={historyOpen}
-              onClick={() => setHistoryOpen(!historyOpen)}
-            >
-              Histórico
-            </Button>
+        <header className="flex items-center gap-3">
+          <AgentAvatar name={agent.name} />
+          <div className="min-w-0 space-y-1">
+            <h1 className="text-2xl font-semibold tracking-tight break-words">{agent.name}</h1>
+            <div className="flex gap-2">
+              <Badge variant="outline">versão {agent.current_version.number}</Badge>
+              {agent.archived_at && <Badge variant="secondary">arquivado</Badge>}
+            </div>
           </div>
         </header>
-        {historyOpen && (
+        <div role="group" aria-label="Seções do agente" className="flex gap-5 border-b">
+          {TABS.map(({ id, label, ...rest }) => (
+            <button
+              key={id}
+              type="button"
+              aria-pressed={tab === id}
+              onClick={() => setTab(id)}
+              className={cn(
+                "-mb-px rounded-t border-b-2 pb-2 text-sm outline-none focus-visible:ring-3 focus-visible:ring-ring/50",
+                tab === id
+                  ? "border-primary font-medium text-primary"
+                  : "border-transparent text-muted-foreground hover:text-foreground",
+                "className" in rest && rest.className,
+              )}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+        {tab === "versions" && (
           <VersionHistory
             agent={agent}
             unsaved={unsaved}
@@ -127,16 +150,21 @@ export function AgentEditor({ id }: { id: string }) {
             onConflict={refresh}
           />
         )}
-        <AgentForm
-          key={load}
-          initial={toDraft(agent)}
-          submitLabel="Salvar alterações"
-          onSave={save}
-          onReload={refresh}
-          onChanged={setUnsaved}
-        />
+        {/* Hidden, not removed: what was typed and the conversation must survive the tabs */}
+        <div className={cn(tab === "versions" && "hidden", tab === "chat" && "hidden lg:block")}>
+          <AgentForm
+            key={load}
+            initial={toDraft(agent)}
+            submitLabel="Salvar alterações"
+            onSave={save}
+            onReload={refresh}
+            onChanged={setUnsaved}
+          />
+        </div>
       </div>
-      <Chat agent={agent} />
+      <div className={cn("min-w-0 lg:block lg:self-stretch", tab !== "chat" && "hidden")}>
+        <Chat agent={agent} />
+      </div>
     </div>
   );
 }

@@ -241,29 +241,32 @@ export function AgentForm({ initial, submitLabel, isNew = false, onSave, onReloa
           </div>
         </Section>
 
-        {error?.kind === "fields" && <Notice>Confira os campos destacados.</Notice>}
-        {error?.kind === "other" && <Notice>{error.message}</Notice>}
-        {error?.kind === "conflict" && (
-          <Notice>
-            <p>
-              Alguém salvou a versão {error.currentVersion} enquanto você editava. Suas alterações
-              continuam na tela, mas ainda não foram salvas.
-            </p>
-            <div className="flex flex-wrap gap-2">
-              <Button variant="outline" onClick={() => save(error.currentVersion)}>
-                Salvar as minhas por cima
-              </Button>
-              <Button variant="ghost" onClick={onReload}>
-                Descartar as minhas e ver a atual
-              </Button>
-            </div>
-          </Notice>
-        )}
-        {justSaved && <Notice tone="success">Alterações salvas.</Notice>}
+        {/* Always in sight: the form is long, and so are its instructions */}
+        <div className="sticky bottom-0 z-10 space-y-3 border-t bg-background py-3">
+          {error?.kind === "fields" && <Notice>Confira os campos destacados.</Notice>}
+          {error?.kind === "other" && <Notice>{error.message}</Notice>}
+          {error?.kind === "conflict" && (
+            <Notice>
+              <p>
+                Alguém salvou a versão {error.currentVersion} enquanto você editava. Suas alterações
+                continuam na tela, mas ainda não foram salvas.
+              </p>
+              <div className="flex flex-wrap gap-2">
+                <Button variant="outline" onClick={() => save(error.currentVersion)}>
+                  Salvar as minhas por cima
+                </Button>
+                <Button variant="ghost" onClick={onReload}>
+                  Descartar as minhas e ver a atual
+                </Button>
+              </div>
+            </Notice>
+          )}
+          {justSaved && <Notice tone="success">Alterações salvas.</Notice>}
 
-        <Button type="submit" size="lg" disabled={!isNew && !changed}>
-          {saving ? "Salvando…" : submitLabel}
-        </Button>
+          <Button type="submit" size="lg" disabled={!isNew && !changed}>
+            {saving ? "Salvando…" : submitLabel}
+          </Button>
+        </div>
       </fieldset>
     </form>
   );

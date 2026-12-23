@@ -33,7 +33,7 @@ async function openHistory(versions = [V3, V2, V1]) {
   api.answer(at(versions[0]));
   render(<AgentEditor id="a1" />);
   api.answer(versions);
-  await userEvent.click(await screen.findByRole("button", { name: "Histórico" }));
+  await userEvent.click(await screen.findByRole("button", { name: "Versões" }));
   await screen.findByText("Versão inicial");
   return api;
 }
@@ -46,9 +46,22 @@ test("downloads the history only when asked", async () => {
   const api = mockApi();
   api.answer(at(V3));
   render(<AgentEditor id="a1" />);
-  await screen.findByRole("button", { name: "Histórico" });
+  await screen.findByRole("button", { name: "Versões" });
 
   expect(api.calls()).toHaveLength(1);
+});
+
+test("changing tabs keeps what was typed", async () => {
+  const api = mockApi();
+  api.answer(at(V1));
+  render(<AgentEditor id="a1" />);
+  await userEvent.type(await screen.findByLabelText("Tom de voz"), "!");
+  api.answer([V1]);
+
+  await userEvent.click(button("Versões"));
+  await userEvent.click(button("Configuração"));
+
+  expect(screen.getByLabelText<HTMLInputElement>("Tom de voz").value).toBe("Formal!");
 });
 
 test("says what each version changed", async () => {
@@ -184,7 +197,7 @@ test("recovers when the history cannot be loaded", async () => {
   api.answer(at(V1));
   render(<AgentEditor id="a1" />);
   api.networkError();
-  await userEvent.click(await screen.findByRole("button", { name: "Histórico" }));
+  await userEvent.click(await screen.findByRole("button", { name: "Versões" }));
 
   api.answer([V1]);
   await userEvent.click(await screen.findByRole("button", { name: "Tentar de novo" }));

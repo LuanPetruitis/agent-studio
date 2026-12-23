@@ -5,6 +5,8 @@ const nextConfig: NextConfig = {
   output: "standalone",
   cacheComponents: true,
   partialPrefetching: true,
+  // It covered the theme button. Errors still appear.
+  devIndicators: false,
   turbopack: {
     rules: {
       "*.css": {

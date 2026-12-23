@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 
+import { AgentAvatar } from "@/components/agents/agent-avatar";
 import { Notice } from "@/components/notice";
 import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
@@ -112,9 +113,13 @@ export function AgentList() {
       )}
 
       {state.kind === "loaded" && state.agents.length > 0 && (
-        <ul className="divide-y rounded-xl border">
+        <ul className="grid gap-3 sm:grid-cols-2">
           {state.agents.map((agent) => (
-            <li key={agent.id} className="flex items-center gap-3 p-4">
+            <li
+              key={agent.id}
+              className="flex items-center gap-3 rounded-xl border bg-card p-4 transition-colors hover:border-ring"
+            >
+              <AgentAvatar name={agent.name} />
               <div className="min-w-0 flex-1 space-y-1">
                 <Link
                   href={`/agents/${agent.id}`}

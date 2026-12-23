@@ -139,7 +139,7 @@ export function Chat({ agent }: { agent: Agent }) {
   }
 
   return (
-    <Card className="lg:sticky lg:top-6 lg:h-[calc(100dvh-7rem)]">
+    <Card className="lg:sticky lg:top-8 lg:h-[calc(100dvh-4rem)]">
       <CardHeader>
         <CardTitle role="heading" aria-level={2}>
           Testar agente

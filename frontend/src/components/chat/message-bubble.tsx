@@ -1,18 +1,21 @@
+import { ModelText } from "@/components/chat/markdown";
 import { modelName } from "@/lib/agents";
 import type { Message } from "@/lib/chat";
 import { cn } from "@/lib/utils";
 
-/** The text is shown as it is: rendering what a model writes as HTML would be unsafe. */
+/** The agent writes Markdown. What the person wrote is shown exactly as it is. */
 export function Bubble({ role, text }: { role: Message["role"]; text: string }) {
   return (
-    <p
+    <div
       className={cn(
-        "w-fit max-w-[85%] rounded-2xl px-3 py-2 text-sm break-words whitespace-pre-wrap",
-        role === "user" ? "ml-auto bg-primary text-primary-foreground" : "bg-muted",
+        "w-fit max-w-[85%] rounded-2xl px-3.5 py-2 text-sm leading-relaxed break-words",
+        role === "user"
+          ? "ml-auto rounded-br-md bg-primary whitespace-pre-wrap text-primary-foreground"
+          : "rounded-bl-md bg-muted",
       )}
     >
-      {text}
-    </p>
+      {role === "user" ? text : <ModelText text={text} />}
+    </div>
   );
 }
 
