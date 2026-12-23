@@ -21,7 +21,11 @@ const STATUS = {
 // Enough to see if the reading went well, without freezing the page with a whole book
 const PREVIEW_LENGTH = 20_000;
 
-type Props = { agentId: string; document: AgentDocument; onDeleted: () => void };
+type Props = {
+  agentId: string;
+  document: AgentDocument;
+  onDeleted: () => void;
+};
 
 export function DocumentItem({ agentId, document, onDeleted }: Props) {
   const [text, setText] = useState<string | null>(null);
@@ -29,7 +33,7 @@ export function DocumentItem({ agentId, document, onDeleted }: Props) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const { label, variant } = STATUS[document.status];
-  const pages = document.pages_without_text;
+  const { pages_without_text: pages, pages_from_images: fromImages } = document;
 
   async function run(action: () => Promise<void>, problem: string) {
     if (busy) return;
@@ -97,8 +101,16 @@ export function DocumentItem({ agentId, document, onDeleted }: Props) {
       {document.status === "failed" && <p>{describeFailure(document.error)}</p>}
       {document.status === "ready" && pages > 0 && (
         <p>
-          {pages === 1 ? "1 página sem texto" : `${pages} páginas sem texto`}, talvez escaneada
-          {pages > 1 && "s"}. O agente não sabe o que {pages === 1 ? "ela diz" : "elas dizem"}.
+          {pages === 1 ? "1 página vazia ou ilegível" : `${pages} páginas vazias ou ilegíveis`}. O
+          agente não sabe o que {pages === 1 ? "ela diz" : "elas dizem"}.
+        </p>
+      )}
+      {document.status === "ready" && fromImages > 0 && (
+        <p>
+          {document.kind === "pdf"
+            ? `Texto lido da imagem de ${fromImages === 1 ? "1 página" : `${fromImages} páginas`}.`
+            : "Texto lido da imagem."}{" "}
+          Pode haver letras ou números trocados: confira em “Ver texto”.
         </p>
       )}
 
@@ -112,12 +124,7 @@ export function DocumentItem({ agentId, document, onDeleted }: Props) {
             <Button variant="destructive" size="sm" disabled={busy} onClick={remove}>
               {busy ? "Apagando…" : "Sim, apagar"}
             </Button>
-            <Button
-              variant="ghost"
-              size="sm"
-              disabled={busy}
-              onClick={() => setConfirming(false)}
-            >
+            <Button variant="ghost" size="sm" disabled={busy} onClick={() => setConfirming(false)}>
               Cancelar
             </Button>
           </div>

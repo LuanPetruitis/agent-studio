@@ -27,6 +27,7 @@ const doc = (id: string, changes: Partial<AgentDocument> = {}): AgentDocument =>
   status: "ready",
   error: null,
   pages_without_text: 0,
+  pages_from_images: 0,
   created_at: "2026-12-23T12:00:00Z",
   ...changes,
 });
@@ -50,7 +51,9 @@ async function open(routes: Record<string, unknown>) {
 }
 
 test("follows a document until it is ready, then stops asking", async () => {
-  const { calls, routes } = await open({ [LIST]: [doc("a", { status: "queued" })] });
+  const { calls, routes } = await open({
+    [LIST]: [doc("a", { status: "queued" })],
+  });
   expect(screen.getByText("Na fila")).toBeTruthy();
 
   routes[LIST] = [doc("a", { status: "processing" })];
@@ -66,7 +69,9 @@ test("follows a document until it is ready, then stops asking", async () => {
 });
 
 test("leaving the page stops asking", async () => {
-  const { calls, unmount } = await open({ [LIST]: [doc("a", { status: "queued" })] });
+  const { calls, unmount } = await open({
+    [LIST]: [doc("a", { status: "queued" })],
+  });
 
   unmount();
   await pass(20_000);
@@ -93,12 +98,16 @@ test("sends the good files and explains each bad one", async () => {
   const big = file("big.pdf");
   Object.defineProperty(big, "size", { value: 10 * 1024 * 1024 + 1 });
 
-  await choose(file("photo.png"), file("empty.txt", ""), big, file("GOOD.PDF"));
+  await choose(file("photo.heic"), file("empty.txt", ""), big, file("GOOD.PDF"));
 
   await waitFor(() => expect(count(calls, SEND)).toBe(1));
   const alert = await screen.findByRole("alert");
-  expect(within(alert).getAllByRole("listitem").map((item) => item.textContent)).toEqual([
-    "photo.png: Formato não aceito. Use PDF, DOCX, TXT ou MD.",
+  expect(
+    within(alert)
+      .getAllByRole("listitem")
+      .map((item) => item.textContent),
+  ).toEqual([
+    "photo.heic: Formato não aceito. Use PDF, DOCX, TXT, MD, JPG ou PNG.",
     "empty.txt: O arquivo está vazio.",
     "big.pdf: O arquivo passa de 10 MB.",
   ]);
@@ -116,9 +125,9 @@ test.each([
   await choose(file("a.pdf"));
 
   expect((await screen.findByRole("alert")).textContent).toContain(text);
-  expect(screen.getByRole<HTMLButtonElement>("button", { name: "Escolher arquivos" }).disabled).toBe(
-    false,
-  );
+  expect(
+    screen.getByRole<HTMLButtonElement>("button", { name: "Escolher arquivos" }).disabled,
+  ).toBe(false);
 });
 
 test("a file can be dropped, and outside the box nothing happens", async () => {
@@ -128,25 +137,39 @@ test("a file can be dropped, and outside the box nothing happens", async () => {
   // false: the browser will not open the file in place of the page
   expect(fireEvent.drop(document.body, { dataTransfer })).toBe(false);
   expect(count(calls, SEND)).toBe(0);
-  fireEvent.drop(screen.getByRole("button", { name: "Escolher arquivos" }), { dataTransfer });
+  fireEvent.drop(screen.getByRole("button", { name: "Escolher arquivos" }), {
+    dataTransfer,
+  });
 
   await waitFor(() => expect(count(calls, SEND)).toBe(1));
 });
 
-test("a failed document says why, and scanned pages are announced", async () => {
+test("a failed document says why, and pages with problems are announced", async () => {
   await open({
     [LIST]: [
       doc("a", { status: "failed", error: "protected_file" }),
       doc("b", { status: "failed", error: "something_new" }),
       doc("c", { pages_without_text: 3 }),
       doc("d", { pages_without_text: 1 }),
+      doc("e", { pages_from_images: 2 }),
+      doc("f", { pages_from_images: 1 }),
+      doc("g", { pages_from_images: 1, kind: "jpg" }),
+      doc("h"),
     ],
   });
 
   expect(screen.getByText(/tem senha/)).toBeTruthy();
   expect(screen.getByText(/Não foi possível ler o arquivo/)).toBeTruthy();
-  expect(screen.getByText(/^3 páginas sem texto, talvez escaneadas/)).toBeTruthy();
-  expect(screen.getByText(/^1 página sem texto, talvez escaneada\./)).toBeTruthy();
+  expect(
+    screen.getByText(/^3 páginas vazias ou ilegíveis\. O agente não sabe o que elas dizem/),
+  ).toBeTruthy();
+  expect(
+    screen.getByText(/^1 página vazia ou ilegível\. O agente não sabe o que ela diz/),
+  ).toBeTruthy();
+  expect(screen.getByText(/^Texto lido da imagem de 2 páginas\. Pode haver/)).toBeTruthy();
+  expect(screen.getByText(/^Texto lido da imagem de 1 página\. Pode haver/)).toBeTruthy();
+  expect(screen.getByText(/^Texto lido da imagem\. Pode haver/)).toBeTruthy();
+  expect(screen.getAllByText(/^Texto lido da imagem/)).toHaveLength(3);
   expect(screen.queryByRole("button", { name: "Ver texto de a.pdf" })).toBeNull();
 });
 
@@ -169,7 +192,10 @@ test("deletes only after a confirmation", async () => {
 
 test("a document deleted in another tab just disappears, and a failure is told", async () => {
   const remove = "DELETE /agents/a1/documents/a";
-  const { routes } = await open({ [LIST]: [doc("a")], [remove]: refusal(500, {}) });
+  const { routes } = await open({
+    [LIST]: [doc("a")],
+    [remove]: refusal(500, {}),
+  });
 
   await userEvent.click(screen.getByRole("button", { name: "Apagar a.pdf" }));
   await userEvent.click(screen.getByRole("button", { name: "Sim, apagar" }));
@@ -188,7 +214,7 @@ test("shows what was read, as plain text and only the beginning of a book", asyn
   ];
   await open({
     [LIST]: [doc("a")],
-    "GET /agents/a1/documents/a/text": { name: "a.pdf", pages_without_text: 0, sections },
+    "GET /agents/a1/documents/a/text": { name: "a.pdf", sections },
   });
 
   await userEvent.click(screen.getByRole("button", { name: "Ver texto de a.pdf" }));

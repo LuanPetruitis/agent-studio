@@ -114,7 +114,7 @@ export function AgentDocuments({ agentId }: { agentId: string }) {
               {sending.length > 1 && ` · faltam ${sending.length}`}
             </>
           ) : (
-            "ou arraste para cá. PDF, DOCX, TXT ou MD, até 10 MB cada e 50 por agente."
+            "ou arraste para cá. PDF, DOCX, TXT, MD ou fotos (JPG e PNG), até 10 MB cada e 50 por agente."
           )}
         </p>
       </div>

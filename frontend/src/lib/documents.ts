@@ -5,23 +5,26 @@ import { ApiError, request } from "@/lib/api";
 export type AgentDocument = {
   id: string;
   name: string;
-  kind: "pdf" | "docx" | "txt" | "md";
+  kind: "pdf" | "docx" | "txt" | "md" | "jpg" | "png";
   size_bytes: number;
   status: "queued" | "processing" | "ready" | "failed";
   /** Why it failed, as a code. */
   error: string | null;
-  /** Probably scanned: the agent does not know what they say. */
+  /** Empty, or impossible to read: the agent does not know what they say. */
   pages_without_text: number;
+  /** Read from a photo or a scan, with possible mistakes. */
+  pages_from_images: number;
   created_at: string;
 };
 
 export type DocumentText = {
   name: string;
   pages_without_text: number;
+  pages_from_images: number;
   sections: { text: string; page: number | null; headings: string[] }[];
 };
 
-export const EXTENSIONS = [".pdf", ".docx", ".txt", ".md"];
+export const EXTENSIONS = [".pdf", ".docx", ".txt", ".md", ".jpg", ".jpeg", ".png"];
 const MAX_BYTES = 10 * 1024 * 1024;
 // 10 MB in a slow connection
 const UPLOAD_TIMEOUT_MS = 180_000;
@@ -40,7 +43,12 @@ export function uploadDocument(
 ): Promise<AgentDocument> {
   const body = new FormData();
   body.append("file", file);
-  return request(base(agentId), { method: "POST", body, signal, timeout: UPLOAD_TIMEOUT_MS });
+  return request(base(agentId), {
+    method: "POST",
+    body,
+    signal,
+    timeout: UPLOAD_TIMEOUT_MS,
+  });
 }
 
 export function getDocumentText(agentId: string, id: string): Promise<DocumentText> {
@@ -49,7 +57,9 @@ export function getDocumentText(agentId: string, id: string): Promise<DocumentTe
 
 export async function deleteDocument(agentId: string, id: string): Promise<void> {
   try {
-    await request(`${base(agentId)}/${encodeURIComponent(id)}`, { method: "DELETE" });
+    await request(`${base(agentId)}/${encodeURIComponent(id)}`, {
+      method: "DELETE",
+    });
   } catch (error) {
     // Already deleted in another tab: what the person wanted is done
     if (!(error instanceof ApiError && error.status === 404)) throw error;
@@ -66,7 +76,7 @@ export function findProblem(file: File): string | null {
 }
 
 const PROBLEMS: Record<string, string> = {
-  unsupported_file: "Formato não aceito. Use PDF, DOCX, TXT ou MD.",
+  unsupported_file: "Formato não aceito. Use PDF, DOCX, TXT, MD, JPG ou PNG.",
   empty_file: "O arquivo está vazio.",
   file_too_large: "O arquivo passa de 10 MB.",
   wrong_content: "O conteúdo não corresponde à extensão, ou o arquivo está danificado.",
@@ -86,7 +96,8 @@ export function describeUploadError(error: unknown): string {
 const FAILURES: Record<string, string> = {
   protected_file: "O arquivo tem senha. Envie uma versão sem senha.",
   unreadable_file: "O arquivo está danificado e não pôde ser lido.",
-  no_text: "Nenhum texto encontrado. Se for um documento escaneado, ainda não conseguimos lê-lo.",
+  no_text:
+    "Nenhum texto encontrado. Se for uma foto ou um documento escaneado, tente uma imagem mais nítida.",
   too_complex: "O arquivo é grande ou complexo demais para ser lido. Tente dividi-lo em partes.",
 };
 
