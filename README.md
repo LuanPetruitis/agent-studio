@@ -46,7 +46,7 @@ Ainda faltam limite de tentativas de login e recuperação de senha: use só na 
 | Backend | Python 3.12, FastAPI, SQLAlchemy, Pydantic |
 | LLM | Claude (Anthropic SDK) |
 | Banco | Postgres + pgvector |
-| Fila | Redis + arq |
+| Fila | O próprio Postgres, com um worker separado |
 | Infra local | Docker Compose |
 
 ## Estrutura do repositório

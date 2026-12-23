@@ -140,7 +140,7 @@ agent(id, workspace_id, nome, slug, publicado, versao_atual_id)
 agent_version(id, agent_id, numero, system_prompt, provedor, modelo, effort,
               regras_json, criado_em, criado_por)
 
-document(id, agent_id, nome, tipo, status, hash, criado_em)
+document(id, agent_id, nome, tipo, status, erro, tentativas, reservado_ate, hash, criado_em)
 chunk(id, document_id, agent_id, ordem, texto, metadados_json,
       embedding vector(N), tsv tsvector)
 
@@ -289,7 +289,7 @@ O layout vem depois das versões para redesenhar de uma vez todas as telas da fa
 | 02 | Extração de texto de PDF, DOCX, TXT e MD | ✅ |
 | 03 | Divisão em trechos (*chunking*) | ✅ |
 | 04 | Embeddings, com um teste em português para escolher o modelo | ✅ |
-| 05 | Processamento em segundo plano, com status | ⏳ |
+| 05 | Processamento em segundo plano, com status | ✅ |
 | 06 | Busca híbrida: por significado e por palavra | ⏳ |
 | 07 | Medição da busca com perguntas de resposta conhecida | ⏳ |
 | 08 | Resposta com base nos trechos, com citações | ⏳ |
