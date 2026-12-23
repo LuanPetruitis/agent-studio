@@ -1,5 +1,5 @@
 .DEFAULT_GOAL := help
-.PHONY: help vault-key up down logs ps db model migrate migration format check check-backend check-frontend
+.PHONY: help vault-key up down logs ps db model measure-search migrate migration format check check-backend check-frontend
 
 help: ## Show this help
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk -F ':.*## ' '{printf "  %-16s %s\n", $$1, $$2}'
@@ -30,6 +30,9 @@ db: .env ## Start only the database
 
 model: ## Download the embedding model used by the tests (0.6 GB, only once)
 	cd backend && uv run python scripts/download_model.py
+
+measure-search: db model ## Measure the search with questions about real documents
+	cd backend && uv run python -m evals.measure_search --failures
 
 migrate: db ## Apply pending migrations
 	docker compose up --build migrate
