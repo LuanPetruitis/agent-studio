@@ -32,7 +32,7 @@ export async function toApiError(response: Response): Promise<ApiError> {
 
 export async function request<T>(
   path: string,
-  options: { method?: "POST" | "PUT"; body?: unknown; signal?: AbortSignal } = {},
+  options: { method?: "POST" | "PUT" | "DELETE"; body?: unknown; signal?: AbortSignal } = {},
 ): Promise<T> {
   const timeout = AbortSignal.timeout(10_000);
   const response = await fetch(`${API_URL}${path}`, {
