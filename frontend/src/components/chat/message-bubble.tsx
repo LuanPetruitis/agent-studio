@@ -1,4 +1,6 @@
-import { ModelText } from "@/components/chat/markdown";
+import { useRef } from "react";
+
+import { ModelText, OpenSourceContext } from "@/components/chat/markdown";
 import { SourceList } from "@/components/chat/source-list";
 import { modelName } from "@/lib/agents";
 import type { Message, Source } from "@/lib/chat";
@@ -47,16 +49,28 @@ const OUTCOMES: Partial<Record<NonNullable<Message["outcome"]>, string>> = {
 
 export function MessageBubble({ message }: { message: Message }) {
   const outcome = message.outcome && OUTCOMES[message.outcome];
+  const sourcesRef = useRef<HTMLOListElement>(null);
+
+  function openSource(shown: number) {
+    const details = sourcesRef.current?.querySelectorAll("details")[shown - 1];
+    if (!details) return;
+    details.open = true;
+    // Also brings it into view, and the keyboard goes on from there
+    details.querySelector("summary")?.focus();
+  }
+
   return (
     <div className="space-y-1">
       {message.text && (
-        <Bubble
-          role={message.role}
-          text={message.text}
-          sources={message.sources.length > 0 ? message.sources : undefined}
-        />
+        <OpenSourceContext value={openSource}>
+          <Bubble
+            role={message.role}
+            text={message.text}
+            sources={message.sources.length > 0 ? message.sources : undefined}
+          />
+        </OpenSourceContext>
       )}
-      <SourceList sources={message.sources} />
+      <SourceList ref={sourcesRef} sources={message.sources} />
       {outcome && <p className="text-xs">{outcome}</p>}
       {message.role === "assistant" && (
         <p className="text-xs text-muted-foreground">{describeMetrics(message)}</p>

@@ -21,7 +21,7 @@ const source = (number: number, name: string, changes: Partial<Source> = {}): So
 });
 
 const cites = (container: HTMLElement) =>
-  [...container.querySelectorAll("sup")].map((cite) => cite.textContent);
+  [...container.querySelectorAll("sup button")].map((cite) => cite.getAttribute("aria-label"));
 
 test("the citations are numbered in the order of the text, like the list", () => {
   const { container } = render(
@@ -34,7 +34,7 @@ test("the citations are numbered in the order of the text, like the list", () =>
     />,
   );
 
-  expect(cites(container)).toEqual(["fonte 1", "fonte 2", "fonte 1"]);
+  expect(cites(container)).toEqual(["Ver fonte 1", "Ver fonte 2", "Ver fonte 1"]);
   expect(container.textContent).not.toContain("[[");
   const items = within(screen.getByRole("region", { name: "Fontes" })).getAllByRole("listitem");
   expect(items.map((item) => item.querySelector("summary")?.textContent?.trim())).toEqual([
@@ -57,6 +57,23 @@ test("an excerpt opens and is shown as it is, without formatting", async () => {
   expect(screen.getByText(text)).toBeTruthy();
 });
 
+test("clicking on a number opens its excerpt, only in that answer", async () => {
+  const sources = [source(7, "regras.pdf"), source(3, "preços.md")];
+  const message = { ...reply, text: "Pode [[7]]. Grátis [[3]].", sources };
+  const { container } = render(
+    <>
+      <MessageBubble message={message} />
+      <MessageBubble message={message} />
+    </>,
+  );
+
+  await userEvent.click(screen.getAllByRole("button", { name: "Ver fonte 2" })[1]);
+
+  const details = [...container.querySelectorAll("details")];
+  expect(details.map(({ open }) => open)).toEqual([false, false, false, true]);
+  expect(document.activeElement).toBe(details[3].querySelector("summary"));
+});
+
 test("code and answers without sources keep their brackets", () => {
   const { container } = render(
     <MessageBubble
@@ -64,7 +81,7 @@ test("code and answers without sources keep their brackets", () => {
     />,
   );
   expect(container.querySelector("code")?.textContent).toBe("x[[1]]");
-  expect(cites(container)).toEqual(["fonte 1"]);
+  expect(cites(container)).toEqual(["Ver fonte 1"]);
   cleanup();
 
   render(<MessageBubble message={{ ...reply, text: "No bash, [[1]]" }} />);

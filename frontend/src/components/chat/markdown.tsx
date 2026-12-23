@@ -1,8 +1,28 @@
+import { createContext, use } from "react";
 import Markdown, { type Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
 
 import type { Source } from "@/lib/chat";
 import { numberSources, remarkCitations } from "@/lib/citations";
+
+/** What to do when the person clicks on the number of a source. */
+export const OpenSourceContext = createContext<(shown: number) => void>(() => {});
+
+function Citation({ children }: { children?: React.ReactNode }) {
+  const openSource = use(OpenSourceContext);
+  return (
+    <sup className="mx-0.5">
+      <button
+        type="button"
+        aria-label={`Ver fonte ${String(children)}`}
+        onClick={() => openSource(Number(children))}
+        className="inline-block min-w-5 cursor-pointer rounded bg-background px-1.5 py-1 text-[0.7rem] leading-none font-medium outline-none hover:text-primary focus-visible:ring-3 focus-visible:ring-ring/50"
+      >
+        {children}
+      </button>
+    </sup>
+  );
+}
 
 /**
  * What a model writes is not trusted. The library never runs HTML and removes links such as
@@ -23,12 +43,7 @@ const components: Components = {
       {children}
     </a>
   ),
-  cite: ({ children }) => (
-    <sup className="mx-0.5 rounded bg-background px-1 py-0.5 text-[0.7em] font-medium">
-      <span className="sr-only">fonte </span>
-      {children}
-    </sup>
-  ),
+  cite: Citation,
   table: ({ children }) => (
     <div className="overflow-x-auto">
       <table className="w-full text-left [&_td]:border-t [&_td]:p-1.5 [&_th]:p-1.5">{children}</table>

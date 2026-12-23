@@ -2,12 +2,18 @@ import type { Source } from "@/lib/chat";
 import { describePlace } from "@/lib/citations";
 
 /** The excerpts that the answer cites, exactly as the agent read them. */
-export function SourceList({ sources }: { sources: Source[] }) {
+export function SourceList({
+  sources,
+  ref,
+}: {
+  sources: Source[];
+  ref?: React.Ref<HTMLOListElement>;
+}) {
   if (sources.length === 0) return null;
   return (
     <section aria-label="Fontes" className="max-w-[85%] space-y-1 text-xs">
       <p className="font-medium">Fontes</p>
-      <ol className="space-y-1">
+      <ol ref={ref} className="space-y-1">
         {sources.map((source, index) => (
           <li key={source.number}>
             <details className="rounded-lg border px-2.5 py-1.5">
