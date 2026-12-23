@@ -3,7 +3,7 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict
 
-from app.models.document import DocumentKind
+from app.models.document import DocumentKind, DocumentStatus
 
 
 class DocumentResponse(BaseModel):
@@ -13,6 +13,9 @@ class DocumentResponse(BaseModel):
     name: str
     kind: DocumentKind
     size_bytes: int
+    status: DocumentStatus
+    # Only when it failed
+    error: str | None
     pages_without_text: int
     created_at: datetime
 

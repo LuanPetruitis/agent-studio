@@ -18,6 +18,7 @@ from app.llm.base import LLMClient, LLMEvent, LLMRequest, LLMResponse, LLMStarte
 from app.llm.connect import get_connector
 from app.models.provider_key import Provider
 from app.services.embeddings import DIMENSIONS
+from app.services.processing import process_next
 from app.services.reading import _extract_with_limits
 
 
@@ -127,6 +128,12 @@ def use_llm(app: FastAPI, llm: LLMClient) -> list[tuple[str, str]]:
 
     app.dependency_overrides[get_connector] = lambda: connect
     return used
+
+
+async def run_worker(app: FastAPI) -> None:
+    """Do what the worker does, until the queue is empty."""
+    while await process_next(app.state.session_factory, app.state.embedder):
+        pass
 
 
 async def create_agent(

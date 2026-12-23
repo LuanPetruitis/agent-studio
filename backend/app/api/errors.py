@@ -30,12 +30,6 @@ from app.services.documents import (
     NotReadYetError,
     TooManyDocumentsError,
 )
-from app.services.extraction import (
-    NoTextError,
-    ProtectedFileError,
-    TooComplexError,
-    UnreadableFileError,
-)
 from app.services.files import EmptyFileError, UnsupportedFileError, WrongContentError
 from app.services.provider_keys import InvalidKeyFormatError, KeyNotFoundError
 
@@ -78,11 +72,7 @@ FILE_ERRORS: dict[type[Exception], tuple[int, str, str]] = {
         "wrong_content",
         "The content does not match the extension, or the file is damaged.",
     ),
-    NoTextError: (422, "no_text", "No text was found. It may be a scanned document."),
-    ProtectedFileError: (422, "protected_file", "The file is protected by a password."),
-    UnreadableFileError: (422, "unreadable_file", "The file is damaged and cannot be read."),
-    TooComplexError: (422, "too_complex", "The file has too much content to be read."),
-    NotReadYetError: (409, "not_read_yet", "Delete the document and send it again."),
+    NotReadYetError: (409, "not_read_yet", "The document is not ready."),
     TooManyDocumentsError: (409, "too_many_documents", "The agent has too many documents."),
 }
 

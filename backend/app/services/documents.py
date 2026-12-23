@@ -1,7 +1,6 @@
 """Documents that an agent can consult. Knows nothing about HTTP."""
 
 import hashlib
-from dataclasses import asdict
 from typing import Any
 from uuid import UUID, uuid4
 
@@ -14,10 +13,7 @@ from app.core.body_limit import MAX_FILE_BYTES
 from app.models import Chunk, Document
 from app.models.document import DocumentKind
 from app.services.agents import get_agent
-from app.services.chunking import split_sections
-from app.services.embeddings import Embedder, text_to_embed
 from app.services.files import check_content, clean_name, find_kind
-from app.services.reading import read_file
 
 MAX_DOCUMENTS = 50
 
@@ -27,7 +23,7 @@ class DocumentNotFoundError(Exception):
 
 
 class NotReadYetError(Exception):
-    """The document was received before the system knew how to read."""
+    """The document is still in the queue, or could not be read."""
 
 
 class FileTooLargeError(Exception):
@@ -54,12 +50,12 @@ def _inspect(kind: DocumentKind, content: bytes) -> bytes:
 
 async def add_document(
     session: AsyncSession,
-    embedder: Embedder,
     workspace_id: UUID,
     agent_id: UUID,
     name: str,
     content: bytes,
 ) -> Document:
+    """Check and save the file. The worker does the slow part, see processing.py."""
     await get_agent(session, workspace_id, agent_id)
     # Give the connection back while the file is examined
     await session.commit()
@@ -69,9 +65,6 @@ async def add_document(
     kind = find_kind(name)
     # In a thread: a big file takes long enough to delay every other request
     content_hash = await to_thread.run_sync(_inspect, kind, content)
-    extraction = await read_file(kind, content)
-    chunks = await to_thread.run_sync(split_sections, extraction.sections)
-    vectors = await embedder.embed([text_to_embed(chunk) for chunk in chunks])
 
     # Lock the agent: files sent together must not pass the limit or be saved twice
     await get_agent(session, workspace_id, agent_id, lock=True)
@@ -96,21 +89,8 @@ async def add_document(
         size_bytes=len(content),
         content_hash=content_hash,
         content=content,
-        sections=[asdict(section) for section in extraction.sections],
-        pages_without_text=extraction.pages_without_text,
     )
     session.add(document)
-    await session.flush()  # the chunks point to the document
-    session.add_all(
-        Chunk(
-            document_id=document.id,
-            agent_id=agent_id,
-            position=position,
-            embedding=vector,
-            **asdict(chunk),
-        )
-        for position, (chunk, vector) in enumerate(zip(chunks, vectors, strict=True))
-    )
     await session.commit()
     return document
 
@@ -138,7 +118,7 @@ async def get_document_text(
     )
     if document is None:
         raise DocumentNotFoundError
-    if document.sections is None:
+    if document.status != "ready" or document.sections is None:
         raise NotReadYetError
     return document, document.sections
 
@@ -147,11 +127,13 @@ async def list_chunks(
     session: AsyncSession, workspace_id: UUID, agent_id: UUID, document_id: UUID
 ) -> list[Chunk]:
     await get_agent(session, workspace_id, agent_id)
-    found = await session.scalar(
-        select(Document.id).where(Document.id == document_id, Document.agent_id == agent_id)
+    status = await session.scalar(
+        select(Document.status).where(Document.id == document_id, Document.agent_id == agent_id)
     )
-    if found is None:
+    if status is None:
         raise DocumentNotFoundError
+    if status != "ready":
+        raise NotReadYetError
     chunks = await session.scalars(
         select(Chunk).where(Chunk.document_id == document_id).order_by(Chunk.position)
     )

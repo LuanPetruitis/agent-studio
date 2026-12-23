@@ -38,7 +38,6 @@ class Chunk(Base):
     first_page: Mapped[int | None]
     last_page: Mapped[int | None]
     # The size belongs to the model: another model needs a migration and new vectors for all.
-    # NULL: made before the system had a model
-    embedding: Mapped[list[float] | None] = mapped_column(
+    embedding: Mapped[list[float]] = mapped_column(
         VECTOR(1024), deferred=True, deferred_raiseload=True
     )

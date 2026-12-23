@@ -61,6 +61,26 @@ services:
       migrate:
         condition: service_completed_successfully
 
+  # Prepares the documents. It has no port and no access to the vault
+  worker:
+    build: ./backend
+    image: agent-studio-backend
+    command: ["python", "-m", "app.worker"]
+    restart: unless-stopped
+    environment: *backend-env
+    volumes:
+      - ./backend/app:/app/app:ro
+    healthcheck:
+      # the worker touches this file every 5 seconds
+      test: ["CMD", "python", "-c", "import os, sys, time; sys.exit(time.time() - os.path.getmtime('/tmp/agent-studio-worker-alive') > 30)"]
+      interval: 10s
+      timeout: 8s
+      retries: 3
+      start_period: 15s
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+
   frontend:
     build:
       context: ./frontend
