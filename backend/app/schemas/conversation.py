@@ -5,7 +5,6 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, PlainSerializer
 
-from app.llm.base import Outcome
 from app.schemas.agent import SafeText
 
 # Travels as text, because a JavaScript number would lose precision. Always eight digits:
@@ -27,12 +26,21 @@ class MessageResponse(BaseModel):
     text: str
     created_at: datetime
     # Only in the agent's messages
-    outcome: Outcome | None
+    outcome: Literal["complete", "truncated", "refused", "stopped"] | None
     model: str | None
     input_tokens: int | None
     output_tokens: int | None
     cost_usd: Money | None
     latency_ms: int | None
+    first_text_ms: int | None
+
+
+class TextEvent(BaseModel):
+    text: str
+
+
+class ErrorEvent(BaseModel):
+    detail: str
 
 
 class ConversationResponse(BaseModel):

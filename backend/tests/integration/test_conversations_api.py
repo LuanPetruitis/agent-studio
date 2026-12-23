@@ -1,26 +1,31 @@
 import asyncio
+from collections.abc import AsyncGenerator, AsyncIterator
 from dataclasses import replace
 from datetime import timedelta
 from typing import Any
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 import pytest
+import uvicorn
+from anyio import CancelScope
 from fastapi import FastAPI
 from httpx import AsyncClient
 from sqlalchemy import func, text, update
 from sqlalchemy.exc import IntegrityError
 
-from app.core.workspace import get_workspace_id
+from app.core.workspace import DEFAULT_WORKSPACE_ID, get_workspace_id
 from app.llm.base import (
+    LLMEvent,
     LLMRejectedError,
     LLMRequest,
     LLMResponse,
     LLMUnavailableError,
+    TextDelta,
     get_llm,
 )
 from app.models import Conversation
 from app.services import conversations as service
-from tests.helpers import FakeLLM, create_agent
+from tests.helpers import FakeLLM, create_agent, parse_events
 
 pytestmark = [
     pytest.mark.integration,
@@ -36,18 +41,46 @@ def llm(app: FastAPI) -> FakeLLM:
 
 
 class SlowLLM(FakeLLM):
-    """Answers only when the test allows it."""
+    """Writes the first piece and finishes only when the test allows it."""
 
     def __init__(self) -> None:
         super().__init__()
         self.started = asyncio.Event()
         self.finish = asyncio.Event()
+        self.closed = asyncio.Event()
 
-    async def complete(self, request: LLMRequest) -> LLMResponse:
-        self.started.set()
-        async with asyncio.timeout(3):  # a broken rule must fail the test, not hang it
-            await self.finish.wait()
-        return await super().complete(request)
+    async def stream(self, request: LLMRequest) -> AsyncGenerator[LLMEvent]:
+        try:
+            async for event in super().stream(request):
+                yield event
+                if isinstance(event, TextDelta) and not self.started.is_set():
+                    self.started.set()
+                    async with asyncio.timeout(3):  # a broken rule must fail, not hang
+                        await self.finish.wait()
+        finally:
+            self.closed.set()
+
+
+@pytest.fixture
+async def server(app: FastAPI, running_app: FastAPI) -> AsyncIterator[AsyncClient]:
+    """A real HTTP server: the in-memory client only delivers finished answers."""
+    config = uvicorn.Config(app, port=0, lifespan="off", log_level="warning")
+    uvicorn_server = uvicorn.Server(config)
+    task = asyncio.create_task(uvicorn_server.serve())
+    while not uvicorn_server.started:
+        await asyncio.sleep(0.01)
+    port = uvicorn_server.servers[0].sockets[0].getsockname()[1]
+    async with AsyncClient(base_url=f"http://127.0.0.1:{port}", timeout=5) as client:
+        yield client
+    uvicorn_server.should_exit = True
+    await task
+
+
+async def ask(client: AsyncClient, url: str, text: str = "Hi") -> dict[str, Any]:
+    """Send a message and return the saved answer."""
+    name, data = parse_events(await client.post(f"{url}/messages", json={"text": text}))[-1]
+    assert name == "done", data
+    return data
 
 
 async def start(client: AsyncClient, **agent_options: Any) -> str:
@@ -85,8 +118,10 @@ async def test_the_answer_is_returned_and_saved_with_its_metrics(
 
     response = await client.post(f"{url}/messages", json={"text": "Hi"})
 
-    assert response.status_code == 201
-    answer = response.json()
+    assert response.headers["content-type"].startswith("text/event-stream")
+    *pieces, (last, answer) = parse_events(response)
+    assert pieces == [("text", {"text": "Hel"}), ("text", {"text": "lo!"})]
+    assert last == "done"
     assert (answer["role"], answer["text"], answer["outcome"]) == (
         "assistant",
         "Hello!",
@@ -94,7 +129,7 @@ async def test_the_answer_is_returned_and_saved_with_its_metrics(
     )
     assert (answer["input_tokens"], answer["output_tokens"]) == (100, 20)
     assert (answer["model"], answer["cost_usd"]) == ("claude-opus-5-6", "0.00080000")
-    assert answer["latency_ms"] >= 0
+    assert 0 <= answer["first_text_ms"] <= answer["latency_ms"]
     question, saved_answer = (await client.get(url)).json()["messages"]
     assert saved_answer == answer
     assert (question["role"], question["text"]) == ("user", "Hi")
@@ -102,18 +137,20 @@ async def test_the_answer_is_returned_and_saved_with_its_metrics(
     assert question["created_at"] <= answer["created_at"]
 
 
-async def test_latency_measures_the_model(app: FastAPI, client: AsyncClient) -> None:
+async def test_first_text_and_total_time_are_measured(app: FastAPI, client: AsyncClient) -> None:
     class DelayedLLM(FakeLLM):
-        async def complete(self, request: LLMRequest) -> LLMResponse:
-            await asyncio.sleep(0.05)
-            return await super().complete(request)
+        async def stream(self, request: LLMRequest) -> AsyncGenerator[LLMEvent]:
+            async for event in super().stream(request):
+                await asyncio.sleep(0.05)
+                yield event
 
     app.dependency_overrides[get_llm] = DelayedLLM
     url = await start(client)
 
-    answer = (await client.post(f"{url}/messages", json={"text": "Hi"})).json()
+    answer = await ask(client, url)
 
-    assert 45 <= answer["latency_ms"] < 5_000
+    # events: started, "Hel", "lo!", finished
+    assert 95 <= answer["first_text_ms"] <= answer["latency_ms"] - 95
 
 
 async def test_the_model_receives_the_configuration_and_the_whole_history(
@@ -176,9 +213,7 @@ async def test_unknown_cost_is_saved_as_null(client: AsyncClient, llm: FakeLLM) 
     llm.result = replace(llm.result, cost_usd=None)
     url = await start(client)
 
-    response = await client.post(f"{url}/messages", json={"text": "Hi"})
-
-    assert (response.status_code, response.json()["cost_usd"]) == (201, None)
+    assert (await ask(client, url))["cost_usd"] is None
 
 
 async def test_editing_the_agent_does_not_change_an_open_conversation(
@@ -206,16 +241,17 @@ async def test_no_database_connection_is_held_while_the_model_answers(
     in_use: list[int] = []
 
     class WatchingLLM(FakeLLM):
-        async def complete(self, request: LLMRequest) -> LLMResponse:
-            in_use.append(pool.checkedout())
-            return await super().complete(request)
+        async def stream(self, request: LLMRequest) -> AsyncGenerator[LLMEvent]:
+            async for event in super().stream(request):
+                in_use.append(pool.checkedout())
+                yield event
 
     app.dependency_overrides[get_llm] = WatchingLLM
     url = await start(client)
 
     await client.post(f"{url}/messages", json={"text": "Hi"})
 
-    assert in_use == [0]
+    assert in_use == [0, 0, 0, 0]
 
 
 async def test_a_second_message_is_refused_while_the_first_is_being_answered(
@@ -230,7 +266,7 @@ async def test_a_second_message_is_refused_while_the_first_is_being_answered(
     second = await client.post(f"{url}/messages", json={"text": "2"})
     slow.finish.set()
 
-    assert (await first).status_code == 201
+    assert (await first).status_code == 200
     assert second.status_code == 409
     assert await history(client, url) == [("user", "1"), ("assistant", "Hello!")]
     assert len(slow.requests) == 1
@@ -252,45 +288,166 @@ async def test_simultaneous_messages_call_the_model_once(app: FastAPI, client: A
     slow.finish.set()
 
     assert refused == 4
-    assert (await tasks.pop()).status_code == 201
+    assert (await tasks.pop()).status_code == 200
     assert len(slow.requests) == 1
 
 
 @pytest.mark.parametrize(
-    ("error", "status"),
-    [(LLMUnavailableError(), 503), (LLMRejectedError(), 502)],
+    ("error", "detail"), [(LLMUnavailableError(), "busy"), (LLMRejectedError(), "rejected")]
 )
 async def test_after_a_failure_nothing_is_saved_and_the_user_can_try_again(
-    client: AsyncClient, llm: FakeLLM, error: Exception, status: int
+    client: AsyncClient, llm: FakeLLM, error: Exception, detail: str
 ) -> None:
     url = await start(client)
     normal, llm.result = llm.result, error
 
-    failed = await client.post(f"{url}/messages", json={"text": "Hi"})
+    failed = parse_events(await client.post(f"{url}/messages", json={"text": "Hi"}))
     llm.result = normal
 
-    assert failed.status_code == status
+    assert [name for name, _ in failed] == ["text", "text", "error"]
+    assert detail in failed[-1][1]["detail"]
     assert await history(client, url) == []
-    assert (await client.post(f"{url}/messages", json={"text": "Hi"})).status_code == 201
+    await ask(client, url)
 
 
-async def test_a_cancelled_request_frees_the_conversation(
-    app: FastAPI, client: AsyncClient, llm: FakeLLM
+async def test_text_reaches_the_user_before_the_answer_is_finished(
+    app: FastAPI, server: AsyncClient
 ) -> None:
     slow = SlowLLM()
     app.dependency_overrides[get_llm] = lambda: slow
-    url = await start(client)
-    task = asyncio.create_task(client.post(f"{url}/messages", json={"text": "Hi"}))
-    await slow.started.wait()
-    task.cancel()
-    with pytest.raises(asyncio.CancelledError):
-        await task
+    url = await start(server)
+
+    async with server.stream("POST", f"{url}/messages", json={"text": "Hi"}) as response:
+        lines = response.aiter_lines()
+        first = [await anext(lines), await anext(lines)]
+        assert not slow.finish.is_set()  # the model is still writing
+        slow.finish.set()
+        rest = [line async for line in lines]
+
+    assert first == ["event: text", 'data: {"text":"Hel"}']
+    assert "event: done" in rest
+
+
+async def test_leaving_stops_the_model_and_keeps_what_was_written(
+    app: FastAPI, server: AsyncClient, llm: FakeLLM
+) -> None:
+    slow = SlowLLM()
+    app.dependency_overrides[get_llm] = lambda: slow
+    url = await start(server)
+
+    async with server.stream("POST", f"{url}/messages", json={"text": "Hi"}) as response:
+        await anext(response.aiter_lines())
+    async with asyncio.timeout(2):
+        await slow.closed.wait()
 
     app.dependency_overrides[get_llm] = lambda: llm
-    assert (await client.post(f"{url}/messages", json={"text": "Hi"})).status_code == 201
+    async with asyncio.timeout(2):
+        while not (messages := (await server.get(url)).json()["messages"]):
+            await asyncio.sleep(0.01)
+    question, answer = messages
+    assert question["text"] == "Hi"
+    assert (answer["text"], answer["outcome"]) == ("Hel", "stopped")
+    assert (answer["model"], answer["input_tokens"]) == ("claude-opus-5-6", 100)
+    assert answer["output_tokens"] is answer["cost_usd"] is None  # unknown, not zero
+
+    # the conversation is free, and the model knows how far it got
+    await ask(server, url, "Go on")
+    assert sent(llm.requests[-1]) == [("user", "Hi"), ("assistant", "Hel"), ("user", "Go on")]
 
 
-@pytest.mark.parametrize(("minutes", "status"), [(14, 409), (16, 201)])
+async def test_leaving_before_the_model_starts_only_frees_the_conversation(
+    app: FastAPI, server: AsyncClient, llm: FakeLLM
+) -> None:
+    waiting, closed = asyncio.Event(), asyncio.Event()
+
+    class SilentLLM(FakeLLM):
+        async def stream(self, request: LLMRequest) -> AsyncGenerator[LLMEvent]:
+            waiting.set()
+            try:
+                await asyncio.sleep(3)
+            finally:
+                closed.set()
+            yield TextDelta("too late")
+
+    app.dependency_overrides[get_llm] = SilentLLM
+    url = await start(server)
+    async with server.stream("POST", f"{url}/messages", json={"text": "Hi"}):
+        await waiting.wait()
+    async with asyncio.timeout(2):
+        await closed.wait()
+
+    app.dependency_overrides[get_llm] = lambda: llm
+    async with asyncio.timeout(2):
+        while (await server.post(f"{url}/messages", json={"text": "Hi"})).status_code == 409:
+            await asyncio.sleep(0.01)
+    assert await history(server, url) == [("user", "Hi"), ("assistant", "Hello!")]
+
+
+async def test_leaving_between_two_pieces_closes_the_model_at_once(
+    app: FastAPI, client: AsyncClient
+) -> None:
+    slow = SlowLLM()
+    conversation_id = UUID((await start(client)).split("/")[-1])
+
+    async with (
+        app.state.session_factory() as session,
+        service.open_answer(session, slow, DEFAULT_WORKSPACE_ID, conversation_id, "Hi") as answer,
+    ):
+        events = answer.events()
+        assert await anext(events) == TextDelta("Hel")
+        assert not slow.closed.is_set()
+
+    assert slow.closed.is_set()
+
+
+@pytest.mark.parametrize(
+    ("cancel_at", "expected"),
+    [(TextDelta, ("Hel", "stopped")), (LLMResponse, ("Hello!", "complete"))],
+)
+async def test_a_cancellation_never_interrupts_the_saving(
+    app: FastAPI, client: AsyncClient, cancel_at: type, expected: tuple[str, str]
+) -> None:
+    url = await start(client)
+    conversation_id = UUID(url.split("/")[-1])
+
+    class CancellingLLM(FakeLLM):
+        async def stream(self, request: LLMRequest) -> AsyncGenerator[LLMEvent]:
+            async for event in super().stream(request):
+                if isinstance(event, cancel_at):
+                    scope.cancel()
+                yield event
+                await asyncio.sleep(0)  # the cancellation arrives at the next await
+
+    async with app.state.session_factory() as session:
+        with CancelScope() as scope:
+            async with service.open_answer(
+                session, CancellingLLM(), DEFAULT_WORKSPACE_ID, conversation_id, "Hi"
+            ) as answer:
+                async for _ in answer.events():
+                    pass
+
+    [_, saved] = (await client.get(url)).json()["messages"]
+    assert (saved["text"], saved["outcome"]) == expected
+
+
+async def test_silence_is_filled_with_pings(
+    app: FastAPI, server: AsyncClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr("fastapi.routing._PING_INTERVAL", 0.05)
+    slow = SlowLLM()
+    app.dependency_overrides[get_llm] = lambda: slow
+    url = await start(server)
+
+    async with server.stream("POST", f"{url}/messages", json={"text": "Hi"}) as response:
+        async for line in response.aiter_lines():
+            if line == ": ping":
+                slow.finish.set()
+                break
+        else:
+            pytest.fail("no ping")
+
+
+@pytest.mark.parametrize(("minutes", "status"), [(14, 409), (16, 200)])
 async def test_a_claim_left_by_a_crash_expires(
     app: FastAPI, client: AsyncClient, llm: FakeLLM, minutes: int, status: int
 ) -> None:
@@ -322,22 +479,22 @@ async def test_a_late_answer_neither_breaks_the_order_nor_frees_the_new_claim(
     await current.started.wait()
 
     late.finish.set()
-    assert (await first).status_code == 201
+    assert (await first).status_code == 200
     third = await client.post(f"{url}/messages", json={"text": "3"})
     current.finish.set()
 
     assert third.status_code == 409  # the second one is still being answered
-    assert (await second).status_code == 201
+    assert (await second).status_code == 200
     assert [m for _, m in await history(client, url)] == ["1", "Hello!", "2", "Hello!"]
 
 
 async def test_without_a_key_only_the_answer_is_unavailable(client: AsyncClient) -> None:
     url = await start(client)
 
-    response = await client.post(f"{url}/messages", json={"text": "Hi"})
+    [(name, data)] = parse_events(await client.post(f"{url}/messages", json={"text": "Hi"}))
 
-    assert response.status_code == 503
-    assert "ANTHROPIC_API_KEY" in response.json()["detail"]
+    assert name == "error"
+    assert "ANTHROPIC_API_KEY" in data["detail"]
 
 
 async def test_an_archived_agent_keeps_the_history_but_does_not_answer(
@@ -396,6 +553,9 @@ async def test_another_workspace_cannot_reach_the_conversation(
         "UPDATE messages SET model = NULL WHERE role = 'assistant'",
         "UPDATE messages SET role = 'system'",
         "UPDATE messages SET outcome = 'other' WHERE role = 'assistant'",
+        # only a stopped answer has an unknown number of tokens
+        "UPDATE messages SET output_tokens = NULL WHERE role = 'assistant'",
+        "UPDATE messages SET outcome = 'stopped' WHERE role = 'assistant'",
         "UPDATE messages SET position = 1",
         "UPDATE messages SET position = position - 1",
         # an agent with history can only be archived

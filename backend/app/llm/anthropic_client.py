@@ -1,6 +1,7 @@
 """The only module that knows the Anthropic SDK."""
 
 import logging
+from collections.abc import AsyncGenerator
 from decimal import Decimal
 
 from anthropic import (
@@ -14,11 +15,14 @@ from anthropic.types.beta import BetaMessageParam, BetaUsage
 
 from app.llm.base import (
     ChatMessage,
+    LLMEvent,
     LLMRejectedError,
     LLMRequest,
     LLMResponse,
+    LLMStarted,
     LLMUnavailableError,
     Outcome,
+    TextDelta,
 )
 from app.llm.pricing import token_cost
 
@@ -71,11 +75,9 @@ class AnthropicLLM:
     def __init__(self, client: AsyncAnthropic) -> None:
         self._client = client
 
-    async def complete(self, request: LLMRequest) -> LLMResponse:
+    async def stream(self, request: LLMRequest) -> AsyncGenerator[LLMEvent]:
         has_fallback = request.model in MODELS_WITH_FALLBACK
         try:
-            # Streaming even though we want the whole text: the SDK refuses long
-            # responses without it, because an idle connection may be dropped
             async with self._client.beta.messages.stream(
                 model=request.model,
                 system=request.system,
@@ -85,6 +87,17 @@ class AnthropicLLM:
                 fallbacks="default" if has_fallback else omit,
                 betas=[FALLBACK_BETA] if has_fallback else omit,
             ) as stream:
+                async for event in stream:
+                    if event.type == "message_start":
+                        usage = event.message.usage
+                        yield LLMStarted(event.message.model, usage.input_tokens)
+                    elif event.type == "content_block_start":
+                        if event.content_block.type == "fallback":
+                            usage = stream.current_message_snapshot.usage
+                            yield LLMStarted(event.content_block.to.model, usage.input_tokens)
+                    elif event.type == "text":
+                        # Only the answer: the reasoning arrives in other events
+                        yield TextDelta(event.text)
                 message = await stream.get_final_message()
         except APIStatusError as exc:
             # Message content is never logged, only what is needed to investigate
@@ -104,11 +117,16 @@ class AnthropicLLM:
             logger.warning("LLM connection failed: %s", type(exc).__name__)
             raise LLMUnavailableError from exc
 
+        if message.stop_reason is None:
+            # The connection was closed politely, but before the end of the answer
+            logger.warning("LLM stream ended without a stop reason")
+            raise LLMUnavailableError
+
         outcome = OUTCOMES.get(message.stop_reason, "complete")
         # The content also has reasoning blocks: keep only the text meant for the user.
         # A refusal may leave half a sentence behind, which must not be shown.
         text = "".join(block.text for block in message.content if block.type == "text")
-        return LLMResponse(
+        yield LLMResponse(
             text="" if outcome == "refused" else text,
             outcome=outcome,
             model=message.model,

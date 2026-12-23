@@ -1,13 +1,24 @@
+from collections.abc import AsyncIterator
+from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, status
+from fastapi import APIRouter, Depends, status
+from fastapi.sse import EventSourceResponse, ServerSentEvent
 
+from app.api.errors import describe_llm_error
 from app.core.database import SessionDep
 from app.core.workspace import WorkspaceIdDep
-from app.llm.base import LLMDep
+from app.llm.base import LLMDep, LLMError, TextDelta
 from app.models import AgentVersion, Conversation, Message
-from app.schemas.conversation import ConversationResponse, MessageCreate, MessageResponse
+from app.schemas.conversation import (
+    ConversationResponse,
+    ErrorEvent,
+    MessageCreate,
+    MessageResponse,
+    TextEvent,
+)
 from app.services import conversations as service
+from app.services.conversations import Answer
 
 router = APIRouter(tags=["conversations"])
 
@@ -45,14 +56,37 @@ async def get_conversation(
     return to_response(conversation, version, messages)
 
 
-@router.post("/conversations/{conversation_id}/messages", status_code=status.HTTP_201_CREATED)
-async def send_message(
+async def open_answer(
     conversation_id: UUID,
     data: MessageCreate,
     session: SessionDep,
     workspace_id: WorkspaceIdDep,
     llm: LLMDep,
-) -> MessageResponse:
-    """Send a message and return the agent's answer. Costs money: it calls the real model."""
-    answer = await service.send_message(session, llm, workspace_id, conversation_id, data.text)
-    return MessageResponse.model_validate(answer)
+) -> AsyncIterator[Answer]:
+    """Check everything before the first byte, while a 404 or a 409 is still possible.
+
+    It is a dependency because FastAPI always runs its end, even if the user leaves.
+    """
+    async with service.open_answer(
+        session, llm, workspace_id, conversation_id, data.text
+    ) as answer:
+        yield answer
+
+
+@router.post("/conversations/{conversation_id}/messages", response_class=EventSourceResponse)
+async def send_message(
+    answer: Annotated[Answer, Depends(open_answer)],
+) -> AsyncIterator[ServerSentEvent]:
+    """Send a message and stream the answer. Costs money: it calls the real model.
+
+    Events: `text` for each piece, then `done` with the saved message, whose text replaces
+    the pieces, or `error`. Closing the connection stops the answer.
+    """
+    try:
+        async for event in answer.events():
+            if isinstance(event, TextDelta):
+                yield ServerSentEvent(event="text", data=TextEvent(text=event.text))
+            else:
+                yield ServerSentEvent(event="done", data=MessageResponse.model_validate(event))
+    except LLMError as exc:
+        yield ServerSentEvent(event="error", data=ErrorEvent(detail=describe_llm_error(exc)))

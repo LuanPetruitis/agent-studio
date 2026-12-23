@@ -50,12 +50,19 @@ class Message(Base):
         ),
         CheckConstraint("position > 0", name="position_positive"),
         CheckConstraint("role IN ('user', 'assistant')", name="role_allowed"),
-        CheckConstraint("outcome IN ('complete', 'truncated', 'refused')", name="outcome_allowed"),
+        CheckConstraint(
+            "outcome IN ('complete', 'truncated', 'refused', 'stopped')", name="outcome_allowed"
+        ),
         # num_nulls counts empty columns: all filled for the agent, all empty for the user
         CheckConstraint(
-            "num_nulls(outcome, model, input_tokens, output_tokens, latency_ms) = "
-            "CASE role WHEN 'assistant' THEN 0 ELSE 5 END",
+            "num_nulls(outcome, model, input_tokens, latency_ms) = "
+            "CASE role WHEN 'assistant' THEN 0 ELSE 4 END",
             name="metrics_match_role",
+        ),
+        # The provider reports it only at the end, so a stopped answer does not have it
+        CheckConstraint(
+            "(output_tokens IS NULL) = (role = 'user' OR outcome = 'stopped')",
+            name="output_tokens_known",
         ),
     )
 
@@ -72,4 +79,6 @@ class Message(Base):
     # NULL on an agent message means unknown price, which is different from free
     cost_usd: Mapped[Decimal | None] = mapped_column(Numeric(14, 8))
     latency_ms: Mapped[int | None]
+    # How long the user waited to see something. NULL when no text arrived.
+    first_text_ms: Mapped[int | None]
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())

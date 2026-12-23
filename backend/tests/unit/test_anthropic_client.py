@@ -1,5 +1,6 @@
 """The real SDK runs here; only the network is replaced."""
 
+import asyncio
 import json
 from collections.abc import Callable
 from decimal import Decimal
@@ -10,7 +11,16 @@ import pytest
 from anthropic import AsyncAnthropic
 
 from app.llm.anthropic_client import AnthropicLLM
-from app.llm.base import ChatMessage, LLMRejectedError, LLMRequest, LLMUnavailableError
+from app.llm.base import (
+    ChatMessage,
+    LLMEvent,
+    LLMRejectedError,
+    LLMRequest,
+    LLMResponse,
+    LLMStarted,
+    LLMUnavailableError,
+    TextDelta,
+)
 
 Handler = Callable[[httpx2.Request], httpx2.Response]
 
@@ -32,6 +42,16 @@ def build_request(model: str = "claude-opus-5-6", max_tokens: int = 64_000) -> L
         effort="low",
         max_tokens=max_tokens,
     )
+
+
+async def read_events(llm: AnthropicLLM, request: LLMRequest | None = None) -> list[LLMEvent]:
+    return [event async for event in llm.stream(request or build_request())]
+
+
+async def read_answer(llm: AnthropicLLM, request: LLMRequest | None = None) -> LLMResponse:
+    answer = (await read_events(llm, request))[-1]
+    assert isinstance(answer, LLMResponse)
+    return answer
 
 
 def sse(*events: dict[str, Any]) -> bytes:
@@ -72,7 +92,7 @@ def stream_response(body: bytes) -> httpx2.Response:
 
 
 async def test_joins_the_text_and_hides_the_reasoning() -> None:
-    response = await build_llm(lambda _: stream_response(answer())).complete(build_request())
+    response = await read_answer(build_llm(lambda _: stream_response(answer())))
 
     assert response.text == "Goodbye"
     assert response.outcome == "complete"
@@ -97,7 +117,7 @@ async def test_cost_includes_the_attempt_that_was_refused() -> None:
         ]
     )
 
-    response = await build_llm(lambda _: stream_response(body)).complete(build_request())
+    response = await read_answer(build_llm(lambda _: stream_response(body)))
 
     # 1000 x $4 + 100 x $20 of the first model, plus 12 x $5 + 34 x $25 of the second
     assert response.cost_usd == Decimal("0.00691")
@@ -111,7 +131,7 @@ async def test_cost_is_unknown_when_one_attempt_has_no_price() -> None:
         ]
     )
 
-    response = await build_llm(lambda _: stream_response(body)).complete(build_request())
+    response = await read_answer(build_llm(lambda _: stream_response(body)))
 
     assert response.cost_usd is None
 
@@ -127,7 +147,7 @@ async def test_request_sent_to_the_provider(model: str, fallback: str | None) ->
         sent.append(request)
         return stream_response(answer())
 
-    await build_llm(handler).complete(build_request(model=model))
+    await read_answer(build_llm(handler), build_request(model=model))
 
     body = json.loads(sent[0].content)
     assert body["model"] == model
@@ -147,15 +167,13 @@ async def test_request_sent_to_the_provider(model: str, fallback: str | None) ->
 async def test_cut_answer_is_marked_as_truncated(stop_reason: str) -> None:
     llm = build_llm(lambda _: stream_response(answer(stop_reason)))
 
-    response = await llm.complete(build_request())
+    response = await read_answer(llm)
 
     assert (response.outcome, response.text) == ("truncated", "Goodbye")
 
 
 async def test_refusal_discards_the_partial_text() -> None:
-    response = await build_llm(lambda _: stream_response(answer("refusal"))).complete(
-        build_request()
-    )
+    response = await read_answer(build_llm(lambda _: stream_response(answer("refusal"))))
 
     assert (response.outcome, response.text) == ("refused", "")
 
@@ -179,14 +197,14 @@ def error_body(kind: str, code: str | None = None) -> dict[str, Any]:
 )
 async def test_http_errors(status: int, body: dict[str, Any], expected: type[Exception]) -> None:
     with pytest.raises(expected):
-        await build_llm(lambda _: httpx2.Response(status, json=body)).complete(build_request())
+        await read_answer(build_llm(lambda _: httpx2.Response(status, json=body)))
 
 
 async def test_error_in_the_middle_of_the_answer() -> None:
     body = sse(START, error_body("overloaded_error"))
 
     with pytest.raises(LLMUnavailableError):
-        await build_llm(lambda _: stream_response(body)).complete(build_request())
+        await read_answer(build_llm(lambda _: stream_response(body)))
 
 
 async def test_network_failure() -> None:
@@ -194,7 +212,7 @@ async def test_network_failure() -> None:
         raise httpx2.ConnectError("no network")
 
     with pytest.raises(LLMUnavailableError):
-        await build_llm(handler).complete(build_request())
+        await read_answer(build_llm(handler))
 
 
 async def test_connection_dropped_in_the_middle_of_the_answer() -> None:
@@ -207,4 +225,68 @@ async def test_connection_dropped_in_the_middle_of_the_answer() -> None:
         return httpx2.Response(200, headers={"content-type": "text/event-stream"}, stream=Dropped())
 
     with pytest.raises(LLMUnavailableError):
-        await build_llm(handler).complete(build_request())
+        await read_answer(build_llm(handler))
+
+
+async def test_the_text_arrives_in_pieces_without_the_reasoning() -> None:
+    *pieces, answer_ = await read_events(build_llm(lambda _: stream_response(answer())))
+
+    assert pieces == [LLMStarted("claude-opus-5-6", 12), TextDelta("Good"), TextDelta("bye")]
+    assert isinstance(answer_, LLMResponse)
+
+
+async def test_another_model_takes_over_in_the_middle() -> None:
+    body = sse(
+        START,
+        {"type": "content_block_start", "index": 0, "content_block": {"type": "text", "text": ""}},
+        {"type": "content_block_delta", "index": 0, "delta": {"type": "text_delta", "text": "Good"}},  # noqa: E501
+        {"type": "content_block_stop", "index": 0},
+        {"type": "content_block_start", "index": 1,
+         "content_block": {"type": "fallback", "from": {"model": "claude-opus-5-6"},
+                           "to": {"model": "claude-opus-4-8"},
+                           "trigger": {"type": "refusal", "category": "cyber"}}},
+        {"type": "content_block_stop", "index": 1},
+        {"type": "content_block_start", "index": 2, "content_block": {"type": "text", "text": ""}},
+        {"type": "content_block_delta", "index": 2, "delta": {"type": "text_delta", "text": "bye"}},
+        {"type": "content_block_stop", "index": 2},
+        {"type": "message_delta", "delta": {"stop_reason": "end_turn", "stop_sequence": None},
+         "usage": {"output_tokens": 34}},
+        {"type": "message_stop"},
+    )  # fmt: skip
+
+    events = await read_events(build_llm(lambda _: stream_response(body)))
+
+    assert [e.model for e in events if isinstance(e, LLMStarted)] == [
+        "claude-opus-5-6",
+        "claude-opus-4-8",
+    ]
+    last = events[-1]
+    assert isinstance(last, LLMResponse)
+    assert (last.model, last.text) == ("claude-opus-4-8", "Goodbye")
+
+
+async def test_an_answer_without_an_end_is_a_failure() -> None:
+    with pytest.raises(LLMUnavailableError):
+        await read_answer(build_llm(lambda _: stream_response(sse(START))))
+
+
+async def test_closing_the_generator_closes_the_connection() -> None:
+    class Endless(httpx2.AsyncByteStream):
+        closed = False
+
+        async def __aiter__(self):  # type: ignore[no-untyped-def]
+            yield sse(START)
+            await asyncio.sleep(60)
+
+        async def aclose(self) -> None:
+            self.closed = True
+
+    body = Endless()
+    events = build_llm(
+        lambda _: httpx2.Response(200, headers={"content-type": "text/event-stream"}, stream=body)
+    ).stream(build_request())
+    await anext(events)
+
+    await events.aclose()
+
+    assert body.closed

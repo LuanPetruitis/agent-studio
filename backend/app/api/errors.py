@@ -3,7 +3,7 @@
 from fastapi import FastAPI, Request, status
 from fastapi.responses import JSONResponse
 
-from app.llm.base import LLMNotConfiguredError, LLMRejectedError, LLMUnavailableError
+from app.llm.base import LLMError, LLMNotConfiguredError, LLMUnavailableError
 from app.services.agents import AgentNotFoundError, VersionConflictError
 from app.services.conversations import (
     AgentArchivedError,
@@ -44,27 +44,18 @@ async def conversation_busy(_: Request, __: Exception) -> JSONResponse:
     )
 
 
-# The user cannot fix these, so the answers are generic and the details stay in the log
+def describe_llm_error(error: LLMError) -> str:
+    """Text for the user, who cannot fix these: the details stay in the log.
 
-
-async def llm_not_configured(_: Request, __: Exception) -> JSONResponse:
-    return JSONResponse(
-        {"detail": "The AI provider is not configured (ANTHROPIC_API_KEY)."},
-        status.HTTP_503_SERVICE_UNAVAILABLE,
-    )
-
-
-async def llm_unavailable(_: Request, __: Exception) -> JSONResponse:
-    return JSONResponse(
-        {"detail": "The AI provider is busy. Try again in a moment."},
-        status.HTTP_503_SERVICE_UNAVAILABLE,
-    )
-
-
-async def llm_rejected(_: Request, __: Exception) -> JSONResponse:
-    return JSONResponse(
-        {"detail": "The AI provider rejected the request."}, status.HTTP_502_BAD_GATEWAY
-    )
+    They happen after the answer started with status 200, so they travel as an event.
+    """
+    match error:
+        case LLMNotConfiguredError():
+            return "The AI provider is not configured (ANTHROPIC_API_KEY)."
+        case LLMUnavailableError():
+            return "The AI provider is busy. Try again in a moment."
+        case _:
+            return "The AI provider rejected the request."
 
 
 def register_error_handlers(app: FastAPI) -> None:
@@ -73,6 +64,3 @@ def register_error_handlers(app: FastAPI) -> None:
     app.add_exception_handler(AgentArchivedError, agent_archived)
     app.add_exception_handler(ConversationNotFoundError, conversation_not_found)
     app.add_exception_handler(ConversationBusyError, conversation_busy)
-    app.add_exception_handler(LLMNotConfiguredError, llm_not_configured)
-    app.add_exception_handler(LLMUnavailableError, llm_unavailable)
-    app.add_exception_handler(LLMRejectedError, llm_rejected)

@@ -1,13 +1,24 @@
 """Conversation rules. The model has no memory: the history is sent again on every message."""
 
 import time
+from collections.abc import AsyncGenerator, AsyncIterator
+from contextlib import asynccontextmanager
 from datetime import datetime, timedelta
 from uuid import UUID, uuid4
 
+from anyio import CancelScope
 from sqlalchemy import func, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.llm.base import ChatMessage, LLMClient, LLMRequest, LLMResponse
+from app.llm.base import (
+    ChatMessage,
+    LLMClient,
+    LLMEvent,
+    LLMRequest,
+    LLMResponse,
+    LLMStarted,
+    TextDelta,
+)
 from app.models import Agent, AgentVersion, Conversation, Message
 from app.schemas.agent import AgentConfig
 from app.services.agents import get_agent
@@ -118,83 +129,145 @@ async def release(session: AsyncSession, conversation_id: UUID, claimed_at: date
     )
 
 
-async def save_turn(
-    session: AsyncSession,
-    conversation_id: UUID,
-    claimed_at: datetime,
-    text: str,
-    response: LLMResponse,
-    latency_ms: int,
-) -> Message:
+async def save_turn(session: AsyncSession, question: Message, answer: Message) -> None:
     """Save question and answer together, so the history never has one without the other."""
     # Lock the row: if a claim expired, two requests may be saving at the same time
     await session.execute(
-        select(Conversation.id).where(Conversation.id == conversation_id).with_for_update()
+        select(Conversation.id).where(Conversation.id == question.conversation_id).with_for_update()
     )
     last_position = await session.scalar(
         select(func.coalesce(func.max(Message.position), 0)).where(
-            Message.conversation_id == conversation_id
+            Message.conversation_id == question.conversation_id
         )
     )
     assert last_position is not None
-    question = Message(
-        id=uuid4(),
-        conversation_id=conversation_id,
-        position=last_position + 1,
-        role="user",
-        text=text,
-        created_at=claimed_at,
-    )
-    answer = Message(
-        id=uuid4(),
-        conversation_id=conversation_id,
-        position=last_position + 2,
-        role="assistant",
-        text=response.text,
-        outcome=response.outcome,
-        model=response.model,
-        input_tokens=response.input_tokens,
-        output_tokens=response.output_tokens,
-        cost_usd=response.cost_usd,
-        latency_ms=latency_ms,
-    )
+    question.position = last_position + 1
+    answer.position = last_position + 2
     session.add_all([question, answer])
-    await release(session, conversation_id, claimed_at)
-    await session.commit()
-    return answer
 
 
-async def send_message(
+class Answer:
+    """One answer being written. Create it with open_answer, which always calls finish."""
+
+    def __init__(
+        self, session: AsyncSession, conversation_id: UUID, claimed_at: datetime, question: str
+    ) -> None:
+        self._session = session
+        self._conversation_id = conversation_id
+        self._claimed_at = claimed_at
+        self._question = question
+        self._stream: AsyncGenerator[LLMEvent] | None = None
+        self._start = 0.0
+        self._started: LLMStarted | None = None
+        self._text = ""
+        self._first_text_ms: int | None = None
+        self._failed = False
+        self._closed = False
+
+    def start(self, llm: LLMClient, request: LLMRequest) -> None:
+        self._stream = llm.stream(request)
+
+    async def events(self) -> AsyncGenerator[TextDelta | Message]:
+        """Yield each piece of text and, at the end, the saved message."""
+        assert self._stream is not None
+        self._start = time.perf_counter()
+        try:
+            async for event in self._stream:
+                match event:
+                    case LLMStarted():
+                        self._started = event
+                    case TextDelta():
+                        if self._first_text_ms is None:
+                            self._first_text_ms = self._elapsed_ms()
+                        self._text += event.text
+                        yield event
+                    case LLMResponse():
+                        # Shielded: leaving the page now must not lose a complete answer
+                        with CancelScope(shield=True):
+                            message = await self._save(event)
+                        yield message
+        except Exception:
+            self._failed = True
+            raise
+
+    async def finish(self) -> None:
+        """Free the conversation. If the user stopped the answer, keep what was written."""
+        if self._closed:
+            return
+        if self._stream is not None:
+            await self._stream.aclose()  # the provider stops writing too
+        await self._session.rollback()
+        if self._started is None or self._failed:
+            # Nothing useful to keep: the user can just try again
+            await release(self._session, self._conversation_id, self._claimed_at)
+            await self._session.commit()
+        else:
+            await self._save(self._started)
+
+    async def _save(self, result: LLMResponse | LLMStarted) -> Message:
+        answer = Message(
+            id=uuid4(),
+            conversation_id=self._conversation_id,
+            role="assistant",
+            text=self._text,
+            outcome="stopped",
+            model=result.model,
+            input_tokens=result.input_tokens,
+            latency_ms=self._elapsed_ms(),
+            first_text_ms=self._first_text_ms,
+        )
+        if isinstance(result, LLMResponse):
+            answer.text = result.text
+            answer.outcome = result.outcome
+            answer.output_tokens = result.output_tokens
+            answer.cost_usd = result.cost_usd
+        question = Message(
+            id=uuid4(),
+            conversation_id=self._conversation_id,
+            role="user",
+            text=self._question,
+            created_at=self._claimed_at,
+        )
+        await save_turn(self._session, question, answer)
+        await release(self._session, self._conversation_id, self._claimed_at)
+        await self._session.commit()
+        self._closed = True
+        return answer
+
+    def _elapsed_ms(self) -> int:
+        return round((time.perf_counter() - self._start) * 1000)
+
+
+@asynccontextmanager
+async def open_answer(
     session: AsyncSession, llm: LLMClient, workspace_id: UUID, conversation_id: UUID, text: str
-) -> Message:
+) -> AsyncIterator[Answer]:
+    """Reserve the conversation and prepare the answer. Leaving the block always frees it."""
     _, agent, version = await get_conversation(session, workspace_id, conversation_id)
     if agent.archived_at is not None:
         raise AgentArchivedError
     config = AgentConfig.model_validate(version)
 
     claimed_at = await claim(session, conversation_id)
+    answer = Answer(session, conversation_id, claimed_at, text)
     try:
         # Only after the claim: before it, another answer could still be on its way
         saved = await list_messages(session, conversation_id, last=HISTORY_LIMIT)
         # Give the connection back before the slow part: the answer may take a minute, and a
         # few simultaneous chats would leave the whole API without database connections
         await session.close()
-
-        start = time.perf_counter()
-        response = await llm.complete(
+        answer.start(
+            llm,
             LLMRequest(
                 model=config.model,
                 system=build_system_prompt(agent.name, config),
                 messages=[*build_history(saved), ChatMessage(role="user", text=text)],
                 effort=config.effort,
                 max_tokens=config.max_tokens,
-            )
+            ),
         )
-        latency_ms = round((time.perf_counter() - start) * 1000)
-        return await save_turn(session, conversation_id, claimed_at, text, response, latency_ms)
-    except BaseException:
-        # Also covers a cancelled request. Nothing was saved, so the user can just try again.
-        await session.rollback()
-        await release(session, conversation_id, claimed_at)
-        await session.commit()
-        raise
+        yield answer
+    finally:
+        # Shielded: this also runs when the user leaves, and must reach the end
+        with CancelScope(shield=True):
+            await answer.finish()
