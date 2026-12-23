@@ -29,3 +29,4 @@ Capítulos de estudo gerados a cada etapa do projeto. Siga na ordem.
 | 1.5 | 03 | [Telas de login](fase-01.5-etapa-03-telas-de-login.md) | Porta do app, sessão que termina no meio do uso, sair de verdade |
 | 1.5 | 04 | [O cofre de chaves](fase-01.5-etapa-04-cofre.md) | Hash × criptografia, AES-GCM, dados associados, troca da chave-mestra |
 | 1.5 | 05 | [Configurações: as chaves de cada um](fase-01.5-etapa-05-configuracoes.md) | Validar com serviço externo, erros que vazam segredos, `PUT` × `POST`, conexões do banco |
+| 1.5 | 06 | [O adaptador da OpenAI](fase-01.5-etapa-06-adaptador-openai.md) | Padrão adapter, Messages × Responses API, cache de prompt e custo, erros no meio do streaming |

@@ -274,7 +274,7 @@ O layout vem depois das versões para redesenhar de uma vez todas as telas da fa
 | 03 | Telas de entrar, criar conta e sair | ✅ |
 | 04 | Cofre: chaves criptografadas no banco | ✅ |
 | 05 | Configurações: cadastrar, testar e remover chaves | ✅ |
-| 06 | Adaptador da OpenAI | ⏳ |
+| 06 | Adaptador da OpenAI | ✅ |
 | 07 | Adaptador do Gemini | ⏳ |
 | 08 | Escolha de provedor e modelo no agente | ⏳ |
 | 09 | Fechamento: revisão e post | ⏳ |
