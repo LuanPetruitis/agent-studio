@@ -126,7 +126,7 @@ async def test_one_user_cannot_reach_anything_of_another(
         assert response.status_code == 404, (method, path)
         tried += 1
 
-    assert tried >= 12
+    assert tried >= 13
     assert (await other_client.get("/agents")).json() == []
     assert (await other_client.get("/conversations")).json() == []
     params = {"agent_id": agent["id"]}

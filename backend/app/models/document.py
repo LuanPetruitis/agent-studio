@@ -26,6 +26,8 @@ class Document(Base):
     __table_args__ = (
         # The same file twice would appear twice in every search
         UniqueConstraint("agent_id", "content_hash", name="uq_documents_agent_id_content_hash"),
+        # Target of the composite foreign key in Chunk
+        UniqueConstraint("id", "agent_id", name="uq_documents_id_agent_id"),
         CheckConstraint("kind IN ('pdf', 'docx', 'txt', 'md')", name="kind_allowed"),
         CheckConstraint("size_bytes > 0 AND size_bytes = length(content)", name="size_matches"),
         CheckConstraint("length(content_hash) = 32", name="content_hash_length"),

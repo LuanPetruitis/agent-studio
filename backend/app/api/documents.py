@@ -4,7 +4,12 @@ from fastapi import APIRouter, UploadFile, status
 
 from app.core.database import SessionDep
 from app.core.workspace import WorkspaceIdDep
-from app.schemas.document import DocumentResponse, DocumentTextResponse, SectionResponse
+from app.schemas.document import (
+    ChunkResponse,
+    DocumentResponse,
+    DocumentTextResponse,
+    SectionResponse,
+)
 from app.services import documents as service
 
 router = APIRouter(prefix="/agents/{agent_id}/documents", tags=["documents"])
@@ -43,6 +48,15 @@ async def get_document_text(
         pages_without_text=document.pages_without_text,
         sections=[SectionResponse(**section) for section in sections],
     )
+
+
+@router.get("/{document_id}/chunks")
+async def list_chunks(
+    agent_id: UUID, document_id: UUID, session: SessionDep, workspace_id: WorkspaceIdDep
+) -> list[ChunkResponse]:
+    """The pieces that the search will find, in the order of the document."""
+    chunks = await service.list_chunks(session, workspace_id, agent_id, document_id)
+    return [ChunkResponse.model_validate(chunk) for chunk in chunks]
 
 
 @router.delete("/{document_id}", status_code=status.HTTP_204_NO_CONTENT)

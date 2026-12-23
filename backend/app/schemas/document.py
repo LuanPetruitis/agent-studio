@@ -27,3 +27,14 @@ class DocumentTextResponse(BaseModel):
     name: str
     pages_without_text: int
     sections: list[SectionResponse]
+
+
+class ChunkResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: UUID
+    position: int
+    text: str
+    headings: list[str]
+    first_page: int | None
+    last_page: int | None

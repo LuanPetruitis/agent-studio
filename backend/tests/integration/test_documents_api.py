@@ -148,6 +148,33 @@ async def test_the_text_says_which_page_it_came_from(client: AsyncClient, url: s
     }
 
 
+async def test_the_document_is_cut_into_chunks(app: FastAPI, client: AsyncClient, url: str) -> None:
+    rule = "Small pets are welcome in every room of the house. "
+    content = f"# Rules\n## Pets\n{rule * 40}\n# Hours\nFrom 2 pm."
+    document = (await send(client, url, "rules.md", content.encode())).json()
+
+    chunks = (await client.get(f"{url}/{document['id']}/chunks")).json()
+
+    assert [chunk["position"] for chunk in chunks] == [0, 1, 2]
+    assert [chunk["headings"] for chunk in chunks] == [["Rules", "Pets"]] * 2 + [["Hours"]]
+    assert chunks[2]["text"] == "From 2 pm."
+    assert (await client.get(f"{url}/{uuid4()}/chunks")).status_code == 404
+    await client.delete(f"{url}/{document['id']}")
+    async with app.state.session_factory() as session:
+        assert await session.scalar(text("SELECT count(*) FROM chunks")) == 0
+
+
+async def test_a_chunk_cannot_point_to_a_document_of_another_agent(
+    app: FastAPI, client: AsyncClient, url: str
+) -> None:
+    await send(client, url, "rules.pdf", PDF)
+    other = (await create_agent(client))["id"]
+
+    async with app.state.session_factory() as session:
+        with pytest.raises(IntegrityError):
+            await session.execute(text(f"UPDATE chunks SET agent_id = '{other}'"))
+
+
 async def test_a_document_from_before_has_no_text(
     app: FastAPI, client: AsyncClient, url: str
 ) -> None:
