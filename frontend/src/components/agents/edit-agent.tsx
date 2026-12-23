@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 
 import { AgentAvatar } from "@/components/agents/agent-avatar";
+import { AgentDocuments } from "@/components/agents/agent-documents";
 import { AgentForm } from "@/components/agents/agent-form";
 import { VersionHistory } from "@/components/agents/version-history";
 import { Chat } from "@/components/chat/chat";
@@ -30,6 +31,7 @@ type State =
 
 const TABS = [
   { id: "config", label: "Configuração" },
+  { id: "documents", label: "Documentos" },
   { id: "versions", label: "Versões" },
   // On large screens the chat is always beside the other tabs
   { id: "chat", label: "Testar", className: "lg:hidden" },
@@ -42,6 +44,7 @@ export function AgentEditor({ id }: { id: string }) {
   const [attempt, setAttempt] = useState(0);
   const [unsaved, setUnsaved] = useState(false);
   const [tab, setTab] = useState<(typeof TABS)[number]["id"]>("config");
+  const [documentsOpened, setDocumentsOpened] = useState(false);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -132,7 +135,10 @@ export function AgentEditor({ id }: { id: string }) {
               key={id}
               type="button"
               aria-pressed={tab === id}
-              onClick={() => setTab(id)}
+              onClick={() => {
+                setTab(id);
+                if (id === "documents") setDocumentsOpened(true);
+              }}
               className={cn(
                 "-mb-px rounded-t border-b-2 pb-2 text-sm outline-none focus-visible:ring-3 focus-visible:ring-ring/50",
                 tab === id
@@ -153,8 +159,14 @@ export function AgentEditor({ id }: { id: string }) {
             onConflict={refresh}
           />
         )}
+        {/* Loaded when first opened. Then only hidden, so an upload goes on in another tab */}
+        {documentsOpened && (
+          <div className={cn(tab !== "documents" && "hidden")}>
+            <AgentDocuments agentId={id} />
+          </div>
+        )}
         {/* Hidden, not removed: what was typed and the conversation must survive the tabs */}
-        <div className={cn(tab === "versions" && "hidden", tab === "chat" && "hidden lg:block")}>
+        <div className={cn(tab !== "config" && "hidden", tab === "chat" && "lg:block")}>
           <AgentForm
             key={load}
             initial={toDraft(agent)}

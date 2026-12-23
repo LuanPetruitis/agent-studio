@@ -32,15 +32,22 @@ export async function toApiError(response: Response): Promise<ApiError> {
 
 export async function request<T>(
   path: string,
-  options: { method?: "POST" | "PUT" | "DELETE"; body?: unknown; signal?: AbortSignal } = {},
+  options: {
+    method?: "POST" | "PUT" | "DELETE";
+    body?: unknown;
+    signal?: AbortSignal;
+    timeout?: number;
+  } = {},
 ): Promise<T> {
-  const timeout = AbortSignal.timeout(10_000);
+  const timeout = AbortSignal.timeout(options.timeout ?? 10_000);
+  // A form with a file needs a header that only the browser can write
+  const isJson = options.body !== undefined && !(options.body instanceof FormData);
   const response = await fetch(`${API_URL}${path}`, {
     method: options.method ?? "GET",
     cache: "no-store",
     credentials: "include", // the session cookie
-    headers: options.body === undefined ? undefined : { "Content-Type": "application/json" },
-    body: options.body === undefined ? undefined : JSON.stringify(options.body),
+    headers: isJson ? { "Content-Type": "application/json" } : undefined,
+    body: isJson ? JSON.stringify(options.body) : (options.body as FormData | undefined),
     signal: options.signal ? AbortSignal.any([options.signal, timeout]) : timeout,
   });
 
