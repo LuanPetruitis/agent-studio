@@ -19,6 +19,8 @@ def create_engine(settings: Settings) -> AsyncEngine:
         # test a pooled connection before use, so a database restart is transparent
         pool_pre_ping=True,
         connect_args={"timeout": 5},
+        # an error would print them in the log: messages, password hashes
+        hide_parameters=True,
     )
 
 
