@@ -30,7 +30,9 @@ async def version_conflict(_: Request, exc: Exception) -> JSONResponse:
 
 async def agent_archived(_: Request, __: Exception) -> JSONResponse:
     return JSONResponse(
-        {"detail": "The agent is archived. Restore it to talk to it."}, status.HTTP_409_CONFLICT
+        # code: the screen must tell the conflicts apart without reading the sentence
+        {"code": "agent_archived", "detail": "The agent is archived. Restore it to talk to it."},
+        status.HTTP_409_CONFLICT,
     )
 
 
@@ -40,7 +42,10 @@ async def conversation_not_found(_: Request, __: Exception) -> JSONResponse:
 
 async def conversation_busy(_: Request, __: Exception) -> JSONResponse:
     return JSONResponse(
-        {"detail": "The agent is still answering the previous message."},
+        {
+            "code": "conversation_busy",
+            "detail": "The agent is still answering the previous message.",
+        },
         status.HTTP_409_CONFLICT,
     )
 

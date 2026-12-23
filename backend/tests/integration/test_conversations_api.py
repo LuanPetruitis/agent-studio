@@ -269,6 +269,7 @@ async def test_a_second_message_is_refused_while_the_first_is_being_answered(
 
     assert (await first).status_code == 200
     assert second.status_code == 409
+    assert second.json()["code"] == "conversation_busy"
     assert await history(client, url) == [("user", "1"), ("assistant", "Hello!")]
     assert len(slow.requests) == 1
 
@@ -519,6 +520,7 @@ async def test_an_archived_agent_keeps_the_history_but_does_not_answer(
     ]
 
     assert [r.status_code for r in responses] == [409, 409]
+    assert {r.json()["code"] for r in responses} == {"agent_archived"}
     assert len(await history(client, url)) == 2
     assert len(llm.requests) == 1
 
