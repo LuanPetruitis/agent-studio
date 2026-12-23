@@ -24,3 +24,16 @@ async def test_preflight_rejects_methods_not_in_use(client: AsyncClient) -> None
     )
 
     assert response.status_code == 400
+
+
+async def test_preflight_allows_saving_json(client: AsyncClient) -> None:
+    response = await client.options(
+        "/agents",
+        headers={
+            "Origin": ALLOWED,
+            "Access-Control-Request-Method": "PUT",
+            "Access-Control-Request-Headers": "content-type",
+        },
+    )
+
+    assert response.status_code == 200
