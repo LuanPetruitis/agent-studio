@@ -29,3 +29,6 @@ out/
 .DS_Store
 .idea/
 .vscode/
+
+# Videos of the posts: too big for git
+docs/linkedin/midia/*.mp4
