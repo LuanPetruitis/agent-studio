@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 
 import { AgentForm } from "@/components/agents/agent-form";
+import { Chat } from "@/components/chat/chat";
 import { Notice } from "@/components/notice";
 import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
@@ -80,21 +81,25 @@ export function AgentEditor({ id }: { id: string }) {
   }
 
   return (
-    <div className="space-y-6">
-      <header className="space-y-2">
-        <h1 className="text-2xl font-semibold tracking-tight break-words">{agent.name}</h1>
-        <div className="flex gap-2">
-          <Badge variant="outline">versão {agent.current_version.number}</Badge>
-          {agent.archived_at && <Badge variant="secondary">arquivado</Badge>}
-        </div>
-      </header>
-      <AgentForm
-        key={load}
-        initial={toDraft(agent)}
-        submitLabel="Salvar alterações"
-        onSave={save}
-        onReload={reload}
-      />
+    <div className="grid items-start gap-8 lg:grid-cols-2">
+      <div className="min-w-0 space-y-6">
+        <header className="space-y-2">
+          <h1 className="text-2xl font-semibold tracking-tight break-words">{agent.name}</h1>
+          <div className="flex gap-2">
+            <Badge variant="outline">versão {agent.current_version.number}</Badge>
+            {agent.archived_at && <Badge variant="secondary">arquivado</Badge>}
+          </div>
+        </header>
+        <AgentForm
+          key={load}
+          initial={toDraft(agent)}
+          submitLabel="Salvar alterações"
+          onSave={save}
+          // The chat stays on the screen while the other version loads
+          onReload={() => setAttempt((current) => current + 1)}
+        />
+      </div>
+      <Chat agent={agent} />
     </div>
   );
 }

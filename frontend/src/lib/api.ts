@@ -1,5 +1,5 @@
 // Inlined into the browser bundle at build time: never put a secret in NEXT_PUBLIC_*
-const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000";
+export const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000";
 
 /** The API answered, but refused the request. Other failures (network, CORS) are TypeErrors. */
 export class ApiError extends Error {

@@ -1,6 +1,7 @@
 import { vi } from "vitest";
 
 import type { Agent, AgentSummary } from "@/lib/agents";
+import type { Conversation, Message } from "@/lib/chat";
 
 export const agent: Agent = {
   id: "a1",
@@ -50,7 +51,25 @@ export function mockApi() {
   return {
     answer: (body: unknown, status = 200) =>
       fetchMock.mockResolvedValueOnce(Response.json(body, { status })),
+    /** An answer that arrives in pieces, controlled by the test. */
+    stream: () => {
+      let controller!: ReadableStreamDefaultController<Uint8Array>;
+      const body = new ReadableStream<Uint8Array>({ start: (created) => void (controller = created) });
+      fetchMock.mockImplementationOnce(async (_url, init) => {
+        init?.signal?.addEventListener("abort", () => controller.error(init.signal?.reason));
+        return new Response(body);
+      });
+      return {
+        bytes: (bytes: Uint8Array) => controller.enqueue(bytes),
+        send: (event: string, data: unknown) =>
+          controller.enqueue(
+            new TextEncoder().encode(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`),
+          ),
+        cut: () => controller.close(),
+      };
+    },
     networkError: () => fetchMock.mockRejectedValueOnce(new TypeError("Failed to fetch")),
+    signal: (call: number) => fetchMock.mock.calls[call][1]?.signal,
     calls: () =>
       fetchMock.mock.calls.map(([url, init]) => ({
         method: init?.method,
@@ -63,5 +82,44 @@ export function mockApi() {
 export function validationError(...issues: { field: string; type: string; ctx?: object }[]) {
   return {
     detail: issues.map(({ field, type, ctx }) => ({ type, loc: ["body", "config", field], ctx })),
+  };
+}
+
+export const question: Message = {
+  id: "m1",
+  role: "user",
+  text: "Oi",
+  created_at: "2026-12-23T12:00:00Z",
+  outcome: null,
+  model: null,
+  input_tokens: null,
+  output_tokens: null,
+  cost_usd: null,
+  latency_ms: null,
+  first_text_ms: null,
+};
+
+export const reply: Message = {
+  ...question,
+  id: "m2",
+  role: "assistant",
+  text: "Olá, tudo bem?",
+  outcome: "complete",
+  model: "claude-haiku-5-5",
+  input_tokens: 1200,
+  output_tokens: 30,
+  cost_usd: "0.00013500",
+  latency_ms: 2340,
+  first_text_ms: 900,
+};
+
+export function conversationWith(...messages: Message[]): Conversation {
+  return {
+    id: "c1",
+    agent_id: "a1",
+    agent_version: 1,
+    welcome_message: "Bem-vindo!",
+    created_at: "2026-12-23T12:00:00Z",
+    messages,
   };
 }

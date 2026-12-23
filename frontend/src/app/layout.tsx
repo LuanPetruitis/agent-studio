@@ -26,7 +26,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
     >
       <body className="min-h-full flex flex-col">
         <header className="border-b">
-          <nav className="mx-auto flex w-full max-w-3xl items-center justify-between px-6 py-3">
+          <nav className="mx-auto flex w-full max-w-6xl items-center justify-between px-6 py-3">
             <Link href="/" className="font-semibold">
               Agent Studio
             </Link>
@@ -35,7 +35,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
             </Link>
           </nav>
         </header>
-        <main className="mx-auto w-full max-w-3xl flex-1 p-6">{children}</main>
+        <main className="mx-auto w-full max-w-6xl flex-1 p-6">{children}</main>
       </body>
     </html>
   );
