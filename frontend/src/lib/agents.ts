@@ -16,13 +16,20 @@ export type AgentConfig = {
   max_tokens: number;
 };
 
+export type AgentVersion = {
+  id: string;
+  number: number;
+  created_at: string;
+  config: AgentConfig;
+};
+
 export type Agent = {
   id: string;
   name: string;
   slug: string;
   created_at: string;
   archived_at: string | null;
-  current_version: { id: string; number: number; created_at: string; config: AgentConfig };
+  current_version: AgentVersion;
 };
 
 export type AgentSummary = {
@@ -52,6 +59,44 @@ export const EFFORTS: Record<Effort, string> = {
   max: "Máximo: o mais lento e caro",
 };
 
+export const LANGUAGES: Record<string, string> = {
+  "pt-BR": "Português (Brasil)",
+  en: "Inglês",
+  es: "Espanhol",
+};
+
+/** In the order of the screen. */
+export const CONFIG_LABELS: Record<keyof AgentConfig, string> = {
+  goal: "Objetivo",
+  tone: "Tom de voz",
+  language: "Idioma",
+  welcome_message: "Mensagem de boas-vindas",
+  system_prompt: "Instruções do agente",
+  model: "Modelo",
+  effort: "Nível de raciocínio",
+  max_tokens: "Limite da resposta, em tokens",
+};
+
+export function changedFields(before: AgentConfig, after: AgentConfig): (keyof AgentConfig)[] {
+  return (Object.keys(CONFIG_LABELS) as (keyof AgentConfig)[]).filter(
+    (field) => before[field] !== after[field],
+  );
+}
+
+/** The value as the form shows it. */
+export function describeValue(field: keyof AgentConfig, config: AgentConfig): string {
+  switch (field) {
+    case "model":
+      return modelName(config.model);
+    case "effort":
+      return EFFORTS[config.effort] ?? config.effort;
+    case "language":
+      return LANGUAGES[config.language] ?? config.language;
+    default:
+      return String(config[field]);
+  }
+}
+
 export function modelName(model: string): string {
   return MODELS[model as ModelId]?.name ?? model;
 }
@@ -71,6 +116,11 @@ export function listAgents(archived: boolean, signal?: AbortSignal): Promise<Age
 
 export function getAgent(id: string, signal?: AbortSignal): Promise<Agent> {
   return request(`/agents/${encodeURIComponent(id)}`, { signal });
+}
+
+/** Newest first. */
+export function listVersions(id: string, signal?: AbortSignal): Promise<AgentVersion[]> {
+  return request(`/agents/${encodeURIComponent(id)}/versions`, { signal });
 }
 
 export function createAgent(draft: AgentDraft): Promise<Agent> {

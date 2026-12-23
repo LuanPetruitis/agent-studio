@@ -4,11 +4,19 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 
 import { AgentForm } from "@/components/agents/agent-form";
+import { VersionHistory } from "@/components/agents/version-history";
 import { Chat } from "@/components/chat/chat";
 import { Notice } from "@/components/notice";
 import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
-import { type Agent, type AgentDraft, getAgent, toDraft, updateAgent } from "@/lib/agents";
+import {
+  type Agent,
+  type AgentDraft,
+  type AgentVersion,
+  getAgent,
+  toDraft,
+  updateAgent,
+} from "@/lib/agents";
 import { ApiError } from "@/lib/api";
 
 type State =
@@ -23,6 +31,8 @@ let loads = 0;
 export function AgentEditor({ id }: { id: string }) {
   const [state, setState] = useState<State>({ kind: "loading" });
   const [attempt, setAttempt] = useState(0);
+  const [unsaved, setUnsaved] = useState(false);
+  const [historyOpen, setHistoryOpen] = useState(false);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -80,23 +90,50 @@ export function AgentEditor({ id }: { id: string }) {
     return toDraft(updated);
   }
 
+  /** The old configuration becomes a new version, so nothing leaves the history. */
+  async function restore(version: AgentVersion): Promise<number> {
+    const draft = { name: agent.name, ...version.config };
+    const updated = await updateAgent(id, draft, agent.current_version.number);
+    setState({ kind: "loaded", agent: updated, load: ++loads });
+    return updated.current_version.number;
+  }
+
+  // The form and the chat stay on the screen while the other version loads
+  const refresh = () => setAttempt((current) => current + 1);
+
   return (
     <div className="grid items-start gap-8 lg:grid-cols-2">
       <div className="min-w-0 space-y-6">
         <header className="space-y-2">
           <h1 className="text-2xl font-semibold tracking-tight break-words">{agent.name}</h1>
-          <div className="flex gap-2">
+          <div className="flex items-center gap-2">
             <Badge variant="outline">versão {agent.current_version.number}</Badge>
             {agent.archived_at && <Badge variant="secondary">arquivado</Badge>}
+            <Button
+              variant="outline"
+              size="sm"
+              aria-expanded={historyOpen}
+              onClick={() => setHistoryOpen(!historyOpen)}
+            >
+              Histórico
+            </Button>
           </div>
         </header>
+        {historyOpen && (
+          <VersionHistory
+            agent={agent}
+            unsaved={unsaved}
+            onRestore={restore}
+            onConflict={refresh}
+          />
+        )}
         <AgentForm
           key={load}
           initial={toDraft(agent)}
           submitLabel="Salvar alterações"
           onSave={save}
-          // The chat stays on the screen while the other version loads
-          onReload={() => setAttempt((current) => current + 1)}
+          onReload={refresh}
+          onChanged={setUnsaved}
         />
       </div>
       <Chat agent={agent} />

@@ -1,6 +1,6 @@
 "use client";
 
-import { type SubmitEvent, type ReactNode, useId, useRef, useState } from "react";
+import { type SubmitEvent, type ReactNode, useEffect, useId, useRef, useState } from "react";
 
 import { Notice } from "@/components/notice";
 import { Button } from "@/components/ui/button";
@@ -11,20 +11,16 @@ import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select"
 import { Textarea } from "@/components/ui/textarea";
 import {
   type AgentDraft,
+  CONFIG_LABELS,
   describeSaveError,
   type Effort,
   EFFORTS,
+  LANGUAGES,
   type ModelId,
   MODELS,
   type SaveError,
 } from "@/lib/agents";
 import { useUnsavedWarning } from "@/lib/use-unsaved-warning";
-
-const LANGUAGES: Record<string, string> = {
-  "pt-BR": "Português (Brasil)",
-  en: "Inglês",
-  es: "Espanhol",
-};
 
 function isSame(a: AgentDraft, b: AgentDraft): boolean {
   return (Object.keys(a) as (keyof AgentDraft)[]).every((field) => a[field] === b[field]);
@@ -39,9 +35,11 @@ type Props = {
   onSave: (draft: AgentDraft, overwriteVersion?: number) => Promise<AgentDraft>;
   /** Discard the draft and load the version saved by someone else. */
   onReload?: () => void;
+  /** Tell the page whether there is something not saved. */
+  onChanged?: (changed: boolean) => void;
 };
 
-export function AgentForm({ initial, submitLabel, isNew = false, onSave, onReload }: Props) {
+export function AgentForm({ initial, submitLabel, isNew = false, onSave, onReload, onChanged }: Props) {
   const [saved, setSaved] = useState(initial);
   const [draft, setDraft] = useState(initial);
   const [saving, setSaving] = useState(false);
@@ -53,6 +51,7 @@ export function AgentForm({ initial, submitLabel, isNew = false, onSave, onReloa
 
   const changed = !isSame(draft, saved);
   useUnsavedWarning(changed && !saving, () => setDraft(saved));
+  useEffect(() => onChanged?.(changed), [changed, onChanged]);
 
   function change<Field extends keyof AgentDraft>(field: Field, value: AgentDraft[Field]) {
     setDraft((current) => ({ ...current, [field]: value }));
@@ -116,7 +115,7 @@ export function AgentForm({ initial, submitLabel, isNew = false, onSave, onReloa
           </Field>
           <Field
             id={`${prefix}-goal`}
-            label="Objetivo"
+            label={CONFIG_LABELS.goal}
             hint="Opcional. O que ele ajuda as pessoas a fazer?"
             error={fieldErrors.goal}
           >
@@ -128,7 +127,7 @@ export function AgentForm({ initial, submitLabel, isNew = false, onSave, onReloa
             />
           </Field>
           <div className="grid gap-4 sm:grid-cols-2">
-            <Field id={`${prefix}-tone`} label="Tom de voz" hint="Opcional." error={fieldErrors.tone}>
+            <Field id={`${prefix}-tone`} label={CONFIG_LABELS.tone} hint="Opcional." error={fieldErrors.tone}>
               <Input
                 {...control("tone")}
                 value={draft.tone}
@@ -138,7 +137,7 @@ export function AgentForm({ initial, submitLabel, isNew = false, onSave, onReloa
             </Field>
             <Field
               id={`${prefix}-language`}
-              label="Idioma"
+              label={CONFIG_LABELS.language}
               hint="Se a pessoa escrever em outro, ele acompanha."
               error={fieldErrors.language}
             >
@@ -162,7 +161,7 @@ export function AgentForm({ initial, submitLabel, isNew = false, onSave, onReloa
           </div>
           <Field
             id={`${prefix}-welcome_message`}
-            label="Mensagem de boas-vindas"
+            label={CONFIG_LABELS.welcome_message}
             hint="Opcional. Aparece antes de a pessoa escrever."
             error={fieldErrors.welcome_message}
           >
@@ -178,7 +177,7 @@ export function AgentForm({ initial, submitLabel, isNew = false, onSave, onReloa
         <Section title="Instruções" description="As regras que ele segue em toda conversa.">
           <Field
             id={`${prefix}-system_prompt`}
-            label="Instruções do agente"
+            label={CONFIG_LABELS.system_prompt}
             hint="Diga o que fazer, o que nunca fazer e quando chamar uma pessoa."
             error={fieldErrors.system_prompt}
           >
@@ -195,7 +194,7 @@ export function AgentForm({ initial, submitLabel, isNew = false, onSave, onReloa
         </Section>
 
         <Section title="Modelo" description="Quem escreve as respostas, e a que custo.">
-          <Field id={`${prefix}-model`} label="Modelo" error={fieldErrors.model}>
+          <Field id={`${prefix}-model`} label={CONFIG_LABELS.model} error={fieldErrors.model}>
             <NativeSelect
               {...control("model")}
               className="w-full"
@@ -210,7 +209,7 @@ export function AgentForm({ initial, submitLabel, isNew = false, onSave, onReloa
             </NativeSelect>
           </Field>
           <div className="grid gap-4 sm:grid-cols-2">
-            <Field id={`${prefix}-effort`} label="Nível de raciocínio" error={fieldErrors.effort}>
+            <Field id={`${prefix}-effort`} label={CONFIG_LABELS.effort} error={fieldErrors.effort}>
               <NativeSelect
                 {...control("effort")}
                 className="w-full"
@@ -226,7 +225,7 @@ export function AgentForm({ initial, submitLabel, isNew = false, onSave, onReloa
             </Field>
             <Field
               id={`${prefix}-max_tokens`}
-              label="Limite da resposta, em tokens"
+              label={CONFIG_LABELS.max_tokens}
               hint="Inclui o raciocínio. Um limite baixo corta a resposta."
               error={fieldErrors.max_tokens}
             >
