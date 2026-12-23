@@ -15,6 +15,7 @@ test.each([
   ["/conversations", "Conversas"],
   ["/conversations/c1", "Conversas"],
   ["/status", "Status"],
+  ["/settings", "Configurações"],
 ])("in %s, only %s is marked", (pathname, label) => {
   address.pathname = pathname;
   render(<NavLinks />);
