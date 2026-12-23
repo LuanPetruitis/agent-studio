@@ -1,0 +1,29 @@
+{
+  "about": "Textos e perguntas em português, escritos para este projeto. São códigos, nomes e siglas: textos quase iguais, em que só uma palavra diz qual é o certo. Cada pergunta tem um só texto certo, na mesma posição.",
+  "items": [
+    ["Erro E-4027: a bomba está sem água. Feche o registro e reinicie o equipamento.", "O que faço com o erro E-4027?"],
+    ["Erro E-4072: o sensor de temperatura não responde. Troque o cabo do sensor.", "Apareceu E4072 no painel, o que é?"],
+    ["Erro E-4270: a porta ficou aberta por mais de cinco minutos.", "Significado do código 4270"],
+    ["Erro E-2047: falha de comunicação com o servidor. Verifique a rede.", "e-2047"],
+    ["O modelo TX-200 aceita tensão de 110 V e consome 1.200 W.", "Qual a tensão do TX-200?"],
+    ["O modelo TX-220 aceita tensão de 220 V e consome 2.400 W.", "Qual a tensão do TX-220?"],
+    ["O modelo TR-200 é bivolt e consome 900 W.", "TR-200 consome quanto?"],
+    ["O modelo TX-200S é bivolt e tem garantia de três anos.", "garantia do TX-200S"],
+    ["A Dra. Helena Furtado atende às segundas e quartas, na sala 12.", "Que dias a Helena Furtado atende?"],
+    ["A Dra. Helena Fontes atende às terças e quintas, na sala 14.", "Em que sala fica a doutora Fontes?"],
+    ["O Dr. Heitor Furtado atende às sextas, na sala 9.", "Quando o Heitor atende?"],
+    ["O Dr. Hélio Fontana atende aos sábados, na sala 3.", "Helio Fontana atende quando?"],
+    ["O formulário RH-07 serve para pedir férias, com 30 dias de antecedência.", "Para que serve o RH-07?"],
+    ["O formulário RH-17 serve para pedir reembolso de transporte.", "Onde uso o formulário RH-17?"],
+    ["O formulário RH-70 serve para informar mudança de endereço.", "rh 70"],
+    ["O formulário TI-07 serve para pedir acesso a um sistema.", "Para que serve o TI-07?"],
+    ["A Pousada Jacarandá fica na Rua das Acácias, 120, perto da praia.", "Endereço da pousada Jacaranda"],
+    ["A Pousada Jequitibá fica na Rua dos Ipês, 85, no centro.", "Endereço da pousada Jequitiba"],
+    ["A Pousada Jatobá fica na Estrada do Mirante, km 4.", "Onde fica a Jatobá?"],
+    ["O plano Prata inclui 5 usuários e suporte por e-mail.", "Quantos usuários no plano Prata?"],
+    ["O plano Platina inclui 50 usuários e suporte por telefone.", "Quantos usuários no plano Platina?"],
+    ["O plano Ouro inclui 20 usuários e suporte por chat.", "Quantos usuários no plano Ouro?"],
+    ["A norma NBR 9050 trata de acessibilidade em edificações.", "O que diz a NBR 9050?"],
+    ["A norma NBR 5410 trata de instalações elétricas de baixa tensão.", "O que diz a NBR 5410?"]
+  ]
+}

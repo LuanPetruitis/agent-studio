@@ -8,9 +8,13 @@ from app.schemas.document import (
     ChunkResponse,
     DocumentResponse,
     DocumentTextResponse,
+    SearchRequest,
+    SearchResult,
     SectionResponse,
 )
 from app.services import documents as service
+from app.services.embeddings import EmbedderDep
+from app.services.search import search
 
 router = APIRouter(prefix="/agents/{agent_id}/documents", tags=["documents"])
 
@@ -39,6 +43,20 @@ async def list_documents(
 ) -> list[DocumentResponse]:
     documents = await service.list_documents(session, workspace_id, agent_id)
     return [DocumentResponse.model_validate(document) for document in documents]
+
+
+# POST: a question may be long and personal, and addresses are written in logs
+@router.post("/search")
+async def search_documents(
+    agent_id: UUID,
+    body: SearchRequest,
+    session: SessionDep,
+    embedder: EmbedderDep,
+    workspace_id: WorkspaceIdDep,
+) -> list[SearchResult]:
+    """What the agent would read to answer this question."""
+    results = await search(session, embedder, workspace_id, agent_id, body.question, body.limit)
+    return [SearchResult.model_validate(result) for result in results]
 
 
 @router.get("/{document_id}/text")

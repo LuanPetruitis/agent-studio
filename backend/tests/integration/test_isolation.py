@@ -107,6 +107,7 @@ async def test_one_user_cannot_reach_anything_of_another(
             "base_version": 1,
         },
         ("POST", "/conversations/{conversation_id}/messages"): {"text": "Hi"},
+        ("POST", "/agents/{agent_id}/documents/search"): {"question": "Pets"},
     }
 
     tried = 0
@@ -126,7 +127,7 @@ async def test_one_user_cannot_reach_anything_of_another(
         assert response.status_code == 404, (method, path)
         tried += 1
 
-    assert tried >= 13
+    assert tried >= 14
     assert (await other_client.get("/agents")).json() == []
     assert (await other_client.get("/conversations")).json() == []
     params = {"agent_id": agent["id"]}

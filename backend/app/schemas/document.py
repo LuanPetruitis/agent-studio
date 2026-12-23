@@ -1,9 +1,10 @@
 from datetime import datetime
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
 
 from app.models.document import DocumentKind, DocumentStatus
+from app.schemas.agent import SafeText
 
 
 class DocumentResponse(BaseModel):
@@ -41,3 +42,17 @@ class ChunkResponse(BaseModel):
     headings: list[str]
     first_page: int | None
     last_page: int | None
+
+
+class SearchRequest(BaseModel):
+    question: SafeText = Field(pattern=r"\S", max_length=10_000)
+    limit: int = Field(default=5, ge=1, le=20)
+
+
+class SearchResult(ChunkResponse):
+    document_id: UUID
+    document_name: str
+    # Why it was found: the meaning, the part of the question written in it, and both together
+    similarity: float
+    words: float
+    score: float

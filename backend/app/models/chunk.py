@@ -1,7 +1,14 @@
 from uuid import UUID, uuid4
 
 from pgvector.sqlalchemy import VECTOR
-from sqlalchemy import CheckConstraint, ForeignKeyConstraint, Text, UniqueConstraint
+from sqlalchemy import (
+    ARRAY,
+    CheckConstraint,
+    Computed,
+    ForeignKeyConstraint,
+    Text,
+    UniqueConstraint,
+)
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -40,4 +47,11 @@ class Chunk(Base):
     # The size belongs to the model: another model needs a migration and new vectors for all.
     embedding: Mapped[list[float]] = mapped_column(
         VECTOR(1024), deferred=True, deferred_raiseload=True
+    )
+    # Without accents and endings. Filled by the database, see migration 0015
+    words: Mapped[list[str]] = mapped_column(
+        ARRAY(Text),
+        Computed("search_words(headings::text || ' ' || text)", persisted=True),
+        deferred=True,
+        deferred_raiseload=True,
     )
