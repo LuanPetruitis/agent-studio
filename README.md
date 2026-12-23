@@ -17,7 +17,7 @@ sobe documentos, cadastra APIs, testa no playground e acompanha métricas.
 | Fase | Tema | Status |
 |---|---|---|
 | 0 | Base (monorepo, Docker, FastAPI, Next.js, CI) | ✅ concluída |
-| 1 | Agente simples (chat com streaming) | 🚧 em andamento |
+| 1 | Agente simples (chat com streaming, versões, histórico de conversas) | ✅ concluída |
 | 1.5 | Usuários, provedores (Claude, ChatGPT, Gemini) e chaves próprias | ⏳ |
 | 2 | RAG (documentos, busca híbrida, citações) | ⏳ |
 | 3 | Ferramentas (tool use) | ⏳ |
@@ -25,6 +25,16 @@ sobe documentos, cadastra APIs, testa no playground e acompanha métricas.
 | 5 | Segurança (prompt injection, SSRF, isolamento) | ⏳ |
 | 6 | Observabilidade e custo | ⏳ |
 | 7 | Assistente de prompt + widget | ⏳ |
+
+## O que já funciona
+
+- **Agentes:** crie, edite e arquive pela tela, escolhendo modelo, tom e instruções.
+- **Playground:** converse ao lado da configuração, com a resposta chegando aos poucos e botão de parar.
+- **Custo à vista:** modelo, tempo, tokens e preço de cada resposta.
+- **Versões:** compare o que mudou, palavra por palavra, e restaure uma antiga.
+- **Conversas:** reabra e continue qualquer conversa anterior.
+
+Ainda não há login: use só na sua máquina.
 
 ## Stack
 
@@ -64,6 +74,9 @@ Você só precisa do Docker:
 ```bash
 make up      # sobe banco, migrations, API e frontend
 ```
+
+Para conversar com os agentes, coloque sua chave da Anthropic em `ANTHROPIC_API_KEY`, no `.env`, e
+rode `make up` de novo. Sem ela, o resto funciona.
 
 - Página: http://localhost:3000
 - API: http://localhost:8000/docs

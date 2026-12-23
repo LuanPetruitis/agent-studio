@@ -89,7 +89,7 @@ revisão da frase.
 
 | Situação | O que a tela faz |
 |---|---|
-| Resposta completa | troca os pedaços pela versão salva |
+| Resposta completa | troca os pedaços pela versão salva, que vem no evento `done` |
 | A pessoa parou | busca o que foi salvo e mostra "Resposta interrompida" |
 | A conexão caiu | busca o que foi salvo; se nada, devolve a pergunta ao campo |
 | O provedor falhou | explica e devolve a pergunta: nada foi salvo |

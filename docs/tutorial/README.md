@@ -23,3 +23,4 @@ Capítulos de estudo gerados a cada etapa do projeto. Siga na ordem.
 | 1 | 08 | [Versões na interface](fase-01-etapa-08-versoes-na-interface.md) | Histórico, diff palavra por palavra, restaurar como `git revert`, teste por propriedade |
 | 1 | 09 | [Layout moderno](fase-01-etapa-09-layout-moderno.md) | Tokens de design, tema sem piscar, Markdown de um modelo com segurança |
 | 1 | 10 | [Página de conversas](fase-01-etapa-10-pagina-de-conversas.md) | Listar sem baixar tudo, consulta com agregação, continuar conversas, isolamento |
+| 1 | 11 | [Revisão da fase](fase-01-etapa-11-revisao.md) | O caminho de uma mensagem, defeitos entre as partes, autoavaliação, como contar o projeto |
