@@ -292,7 +292,7 @@ O layout vem depois das versões para redesenhar de uma vez todas as telas da fa
 | 06 | Busca híbrida: por significado e por palavra | ✅ |
 | 07 | Medição da busca com perguntas de resposta conhecida | ✅ |
 | 08 | Resposta com base nos trechos, com citações | ✅ |
-| 09 | Telas: base de conhecimento e citações clicáveis | ⏳ |
+| 09 | Telas: base de conhecimento e citações clicáveis | ✅ |
 | 10 | OCR: ler PDFs escaneados e fotos de documentos (JPG e PNG) | ⏳ |
 | 11 | Fechamento: revisão e post | ⏳ |
 
