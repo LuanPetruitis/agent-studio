@@ -26,8 +26,8 @@ beforeEach(() => {
 afterEach(cleanup);
 
 const saved = conversationWith(question, reply);
-const stream = () =>
-  new Response(`event: done\ndata: ${JSON.stringify(reply)}\n\n`, {
+const stream = (answer = reply) =>
+  new Response(`event: done\ndata: ${JSON.stringify(answer)}\n\n`, {
     headers: { "content-type": "text/event-stream" },
   });
 const link = (name: string | RegExp) => screen.getByRole<HTMLAnchorElement>("link", { name });
@@ -88,7 +88,6 @@ test("opens an old conversation with the others beside it, and continues it", as
     "GET /conversations/c1": saved,
     "GET /agents/a1": agent,
     "GET /conversations?agent_id=a1": [listed("c1", "Oi"), listed("c2", "Outra conversa")],
-    "POST /conversations/c1/messages": stream(),
   });
   render(<ConversationScreen target={{ conversationId: "c1" }} />);
 
@@ -101,15 +100,11 @@ test("opens an old conversation with the others beside it, and continues it", as
   expect(other.getAttribute("aria-current")).toBeNull();
   expect(link("Nova conversa").getAttribute("href")).toBe("/agents/a1/chat");
 
-  const more = { ...question, id: "m3", text: "E depois?" };
-  api.routes["GET /conversations/c1"] = conversationWith(question, reply, more, {
-    ...reply,
-    id: "m4",
-    text: "Depois, nada.",
-  });
+  api.routes["POST /conversations/c1/messages"] = stream({ ...reply, id: "m4", text: "Nada." });
   await userEvent.type(box(), "E depois?{Enter}");
 
-  await screen.findByText("Depois, nada.");
+  await screen.findByText("Nada.");
+  expect(screen.getByText("Olá, tudo bem?")).toBeTruthy(); // the old messages stay
   expect(api.calls).toContain("POST /conversations/c1/messages");
   expect(api.calls).not.toContain("POST /agents/a1/conversations");
 });
@@ -120,7 +115,6 @@ test("a new conversation enters the list after the first answer", async () => {
     "GET /conversations?agent_id=a1": [],
     "POST /agents/a1/conversations": conversationWith(),
     "POST /conversations/c1/messages": stream(),
-    "GET /conversations/c1": saved,
   });
   render(<NewConversationScreen agentId="a1" />);
   await screen.findByText("Esta será a primeira conversa.");

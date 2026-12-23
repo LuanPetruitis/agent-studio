@@ -22,6 +22,7 @@ import { cn } from "@/lib/utils";
 import {
   type Conversation,
   getConversation,
+  type Message,
   ProviderError,
   type ProviderErrorCode,
   sendMessage,
@@ -41,7 +42,11 @@ function describeError(error: unknown): string {
     return PROVIDER_ERRORS[error.code] ?? "O provedor de IA falhou. Tente de novo.";
   }
   if (error instanceof ApiError) {
-    if (error.status === 409) return "O agente ainda está terminando a resposta anterior.";
+    const code = (error.body as { code?: string } | null)?.code;
+    if (code === "agent_archived") return "Este agente foi arquivado. Restaure-o para conversar.";
+    if (code === "conversation_busy") {
+      return "O agente ainda está terminando a resposta anterior.";
+    }
     if (error.status === 422) return "Mensagem inválida: use no máximo 10.000 caracteres.";
     return "A API recusou a mensagem. Tente de novo.";
   }
@@ -54,13 +59,41 @@ const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
  * After an interruption only the server knows what was saved, and it needs a moment to notice
  * that we left. Returns null if nothing was saved.
  */
-async function findSavedTurn(before: Conversation): Promise<Conversation | null> {
+async function findSavedTurn(
+  before: Conversation,
+  question: string,
+): Promise<Conversation | null> {
   for (let attempt = 0; attempt < 4; attempt++) {
     await wait(250);
     const now = await getConversation(before.id).catch(() => null);
-    if (now && now.messages.length > before.messages.length) return now;
+    if (
+      now &&
+      now.messages.length > before.messages.length &&
+      // The same conversation may be open in another tab, with other questions
+      now.messages.at(-2)?.text === question
+    ) {
+      return now;
+    }
   }
   return null;
+}
+
+/** The server returns only the saved answer: the question is the one we have just sent. */
+function withTurn(conversation: Conversation, question: string, answer: Message): Conversation {
+  const asked: Message = {
+    id: `question-of-${answer.id}`,
+    role: "user",
+    text: question,
+    created_at: answer.created_at,
+    outcome: null,
+    model: null,
+    input_tokens: null,
+    output_tokens: null,
+    cost_usd: null,
+    latency_ms: null,
+    first_text_ms: null,
+  };
+  return { ...conversation, messages: [...conversation.messages, asked, answer] };
 }
 
 type Props = {
@@ -128,16 +161,16 @@ export function Chat({
       current ??= await startConversation(agent.id);
       setConversation(current);
       controller.signal.throwIfAborted();
-      await sendMessage(current.id, question, {
+      const answer = await sendMessage(current.id, question, {
         signal: controller.signal,
         onText: (piece) =>
           setPending((state) => state && { ...state, answer: state.answer + piece }),
       });
-      show(await getConversation(current.id));
+      show(withTurn(current, question, answer));
     } catch (caught) {
       // A refused request saved nothing. Any other failure may have left a part of the answer.
       const refused = caught instanceof ProviderError || caught instanceof ApiError;
-      const saved = current && !refused ? await findSavedTurn(current) : null;
+      const saved = current && !refused ? await findSavedTurn(current, question) : null;
       if (saved) show(saved);
       // Give the question back, unless the person is already writing another one
       else setDraft((typed) => typed || question);

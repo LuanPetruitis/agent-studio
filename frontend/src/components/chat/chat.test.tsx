@@ -21,7 +21,6 @@ const openStreams: ReturnType<ReturnType<typeof mockApi>["stream"]>[] = [];
 
 const box = () => screen.getByLabelText<HTMLTextAreaElement>("Mensagem");
 const button = (name: string) => screen.getByRole<HTMLButtonElement>("button", { name });
-const saved = conversationWith(question, reply);
 const partial = { ...reply, text: "Olá, tu", outcome: "stopped", cost_usd: null } as const;
 
 /** Send "Oi" in a new conversation and wait for the first piece of the answer. */
@@ -43,7 +42,6 @@ async function ask() {
 
 async function askAndFinish() {
   const { api, stream, view } = await ask();
-  api.answer(saved);
   stream.send("done", reply);
   await screen.findByText("Olá, tudo bem?");
   return { api, view };
@@ -67,7 +65,6 @@ test("shows the answer while it is written, then the saved one with its numbers"
   expect(api.calls().map((call) => `${call.method} ${call.path}`)).toEqual([
     "POST /agents/a1/conversations",
     "POST /conversations/c1/messages",
-    "GET /conversations/c1",
   ]);
 });
 
@@ -77,8 +74,8 @@ test("the second message goes to the same conversation", async () => {
 
   await userEvent.type(box(), "E agora?{Enter}");
 
-  await waitFor(() => expect(api.calls()).toHaveLength(4));
-  expect(api.calls()[3]).toMatchObject({
+  await waitFor(() => expect(api.calls()).toHaveLength(3));
+  expect(api.calls()[2]).toMatchObject({
     path: "/conversations/c1/messages",
     body: { text: "E agora?" },
   });
@@ -148,6 +145,43 @@ test.each([
   expect(api.calls()).toHaveLength(2); // nothing was saved, so there is nothing to look for
 });
 
+test.each([
+  ["agent_archived", /foi arquivado/],
+  ["conversation_busy", /terminando a resposta anterior/],
+])("explains the conflict %s", async (code, explanation) => {
+  const api = mockApi();
+  api.answer(conversationWith(), 201);
+  api.answer({ detail: "…", code }, 409);
+  render(<Chat agent={agent} />);
+
+  await userEvent.type(box(), "Oi{Enter}");
+
+  expect((await screen.findByRole("alert")).textContent).toMatch(explanation);
+  expect(box().value).toBe("Oi");
+});
+
+test("a saved answer needs nothing else from the server", async () => {
+  const { api, stream } = await ask();
+  api.networkError(); // asking again could fail, and then the question would be sent twice
+
+  stream.send("done", reply);
+
+  await screen.findByText("Olá, tudo bem?");
+  expect(api.calls()).toHaveLength(2);
+  expect(screen.queryByRole("alert")).toBeNull();
+  expect(box().value).toBe("");
+});
+
+test("does not mistake a question sent from another tab for this one", async () => {
+  const { api } = await ask();
+  const other = conversationWith({ ...question, text: "De outra aba" }, partial);
+  for (let i = 0; i < 4; i++) api.answer(other);
+
+  await userEvent.click(button("Parar"));
+
+  await waitFor(() => expect(box().value).toBe("Oi"), { timeout: 3000 });
+});
+
 test("keeps what the person was typing when an answer fails", async () => {
   const { stream } = await ask();
   await userEvent.type(box(), "Outra pergunta");
@@ -208,10 +242,9 @@ test("an archived agent does not talk", () => {
 });
 
 test("shows what a model writes as text, never as HTML", async () => {
-  const { api, stream } = await ask();
+  const { stream } = await ask();
   const html = "<img src=x onerror=alert(1)>";
-  api.answer(conversationWith(question, { ...reply, text: html }));
-  stream.send("done", reply);
+  stream.send("done", { ...reply, text: html });
 
   expect(await screen.findByText(html)).toBeTruthy();
   expect(document.querySelector("img")).toBeNull();
