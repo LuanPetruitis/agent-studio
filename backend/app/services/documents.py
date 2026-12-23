@@ -1,23 +1,31 @@
 """Documents that an agent can consult. Knows nothing about HTTP."""
 
 import hashlib
+from dataclasses import asdict
+from typing import Any
 from uuid import UUID, uuid4
 
 from anyio import to_thread
 from sqlalchemy import delete, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import undefer
 
 from app.core.body_limit import MAX_FILE_BYTES
 from app.models import Document
 from app.models.document import DocumentKind
 from app.services.agents import get_agent
 from app.services.files import check_content, clean_name, find_kind
+from app.services.reading import read_file
 
 MAX_DOCUMENTS = 50
 
 
 class DocumentNotFoundError(Exception):
     """The agent has no such document."""
+
+
+class NotReadYetError(Exception):
+    """The document was received before the system knew how to read."""
 
 
 class FileTooLargeError(Exception):
@@ -54,6 +62,7 @@ async def add_document(
     kind = find_kind(name)
     # In a thread: a big file takes long enough to delay every other request
     content_hash = await to_thread.run_sync(_inspect, kind, content)
+    extraction = await read_file(kind, content)
 
     # Lock the agent: files sent together must not pass the limit or be saved twice
     await get_agent(session, workspace_id, agent_id, lock=True)
@@ -78,6 +87,8 @@ async def add_document(
         size_bytes=len(content),
         content_hash=content_hash,
         content=content,
+        sections=[asdict(section) for section in extraction.sections],
+        pages_without_text=extraction.pages_without_text,
     )
     session.add(document)
     await session.commit()
@@ -94,6 +105,22 @@ async def list_documents(
         .order_by(Document.created_at.desc(), Document.id)
     )
     return list(documents)
+
+
+async def get_document_text(
+    session: AsyncSession, workspace_id: UUID, agent_id: UUID, document_id: UUID
+) -> tuple[Document, list[dict[str, Any]]]:
+    await get_agent(session, workspace_id, agent_id)
+    document = await session.scalar(
+        select(Document)
+        .where(Document.id == document_id, Document.agent_id == agent_id)
+        .options(undefer(Document.sections))
+    )
+    if document is None:
+        raise DocumentNotFoundError
+    if document.sections is None:
+        raise NotReadYetError
+    return document, document.sections
 
 
 async def delete_document(

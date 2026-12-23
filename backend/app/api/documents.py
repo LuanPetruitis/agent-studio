@@ -4,7 +4,7 @@ from fastapi import APIRouter, UploadFile, status
 
 from app.core.database import SessionDep
 from app.core.workspace import WorkspaceIdDep
-from app.schemas.document import DocumentResponse
+from app.schemas.document import DocumentResponse, DocumentTextResponse, SectionResponse
 from app.services import documents as service
 
 router = APIRouter(prefix="/agents/{agent_id}/documents", tags=["documents"])
@@ -28,6 +28,21 @@ async def list_documents(
 ) -> list[DocumentResponse]:
     documents = await service.list_documents(session, workspace_id, agent_id)
     return [DocumentResponse.model_validate(document) for document in documents]
+
+
+@router.get("/{document_id}/text")
+async def get_document_text(
+    agent_id: UUID, document_id: UUID, session: SessionDep, workspace_id: WorkspaceIdDep
+) -> DocumentTextResponse:
+    """What the system could read. The agent will only know what appears here."""
+    document, sections = await service.get_document_text(
+        session, workspace_id, agent_id, document_id
+    )
+    return DocumentTextResponse(
+        name=document.name,
+        pages_without_text=document.pages_without_text,
+        sections=[SectionResponse(**section) for section in sections],
+    )
 
 
 @router.delete("/{document_id}", status_code=status.HTTP_204_NO_CONTENT)

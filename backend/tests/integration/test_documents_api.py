@@ -11,8 +11,9 @@ from sqlalchemy.exc import IntegrityError
 
 from app.core.body_limit import MAX_FILE_BYTES
 from app.services import documents as service
+from app.services.extraction import MAX_CHARACTERS, Extraction
 from app.services.files import check_content
-from tests.helpers import DOCX, PDF, create_agent
+from tests.helpers import DOCX, PDF, build_pdf, create_agent
 
 pytestmark = [
     pytest.mark.integration,
@@ -58,6 +59,9 @@ async def test_a_file_is_saved_as_it_came(
     async with app.state.session_factory() as session:
         [row] = await session.execute(text("SELECT content, content_hash FROM documents"))
     assert row.content == content
+    text_read = (await client.get(f"{url}/{document['id']}/text")).json()
+    assert text_read["name"] == name
+    assert text_read["sections"][0]["text"] in ("Pets are welcome", "Olá", "Rules")
     assert row.content_hash == hashlib.sha256(content).digest()
 
 
@@ -67,6 +71,9 @@ async def test_a_file_is_saved_as_it_came(
         ("program.exe", b"MZ", 415, "unsupported_file"),
         ("rules.pdf", b"MZ", 422, "wrong_content"),
         ("rules.txt", b"  ", 422, "empty_file"),
+        ("scanned.pdf", build_pdf("", ""), 422, "no_text"),
+        ("book.txt", b"x" * (MAX_CHARACTERS + 1), 422, "too_complex"),
+        ("rules.pdf", b"%PDF-1.7 broken", 422, "unreadable_file"),
         ("rules.txt", b"x" * (MAX_FILE_BYTES + 1), 413, "file_too_large"),
     ],
 )
@@ -80,7 +87,9 @@ async def test_a_refused_file_leaves_nothing_behind(
 
 
 async def test_the_largest_file_is_accepted(client: AsyncClient, url: str) -> None:
-    assert (await send(client, url, "big.txt", b"x" * MAX_FILE_BYTES)).status_code == 201
+    content = b"x".ljust(MAX_FILE_BYTES)
+
+    assert (await send(client, url, "big.txt", content)).status_code == 201
 
 
 async def test_the_same_content_is_saved_once_per_agent(client: AsyncClient, url: str) -> None:
@@ -122,6 +131,37 @@ async def test_a_deleted_document_can_be_sent_again(client: AsyncClient, url: st
     assert (await send(client, url, "rules.pdf", PDF)).status_code == 201
 
 
+async def test_the_text_says_which_page_it_came_from(client: AsyncClient, url: str) -> None:
+    file = build_pdf("Pets are welcome", "", "Check-in at 2 pm")
+    document = (await send(client, url, "rules.pdf", file)).json()
+
+    response = await client.get(f"{url}/{document['id']}/text")
+
+    assert document["pages_without_text"] == 1
+    assert response.json() == {
+        "name": "rules.pdf",
+        "pages_without_text": 1,
+        "sections": [
+            {"text": "Pets are welcome", "page": 1, "headings": []},
+            {"text": "Check-in at 2 pm", "page": 3, "headings": []},
+        ],
+    }
+
+
+async def test_a_document_from_before_has_no_text(
+    app: FastAPI, client: AsyncClient, url: str
+) -> None:
+    document = (await send(client, url, "rules.pdf", PDF)).json()
+    async with app.state.session_factory() as session:
+        await session.execute(text("UPDATE documents SET sections = NULL"))
+        await session.commit()
+
+    response = await client.get(f"{url}/{document['id']}/text")
+
+    assert (response.status_code, response.json()["code"]) == (409, "not_read_yet")
+    assert (await client.get(f"{url}/{uuid4()}/text")).status_code == 404
+
+
 async def test_an_unknown_agent_has_no_documents(client: AsyncClient) -> None:
     url = f"/agents/{uuid4()}/documents"
 
@@ -139,11 +179,16 @@ async def test_no_database_connection_is_held_while_the_file_is_examined(
         in_use.append(pool.checkedout())
         check_content(kind, content)
 
+    async def reading(kind: Any, content: bytes) -> Extraction:
+        in_use.append(pool.checkedout())
+        return Extraction([])
+
     monkeypatch.setattr(service, "check_content", watching)
+    monkeypatch.setattr(service, "read_file", reading)
 
     await send(client, url, "rules.pdf", PDF)
 
-    assert in_use == [0]
+    assert in_use == [0, 0]
 
 
 @pytest.mark.parametrize(
@@ -153,6 +198,7 @@ async def test_no_database_connection_is_held_while_the_file_is_examined(
         "content = ''",
         "content_hash = 'short'",
         "kind = 'exe'",
+        "pages_without_text = NULL",
     ],
 )
 async def test_the_database_rejects_inconsistent_documents(

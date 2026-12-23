@@ -13,4 +13,17 @@ class DocumentResponse(BaseModel):
     name: str
     kind: DocumentKind
     size_bytes: int
+    pages_without_text: int
     created_at: datetime
+
+
+class SectionResponse(BaseModel):
+    text: str
+    page: int | None
+    headings: list[str]
+
+
+class DocumentTextResponse(BaseModel):
+    name: str
+    pages_without_text: int
+    sections: list[SectionResponse]

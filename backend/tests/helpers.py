@@ -1,11 +1,15 @@
 import io
 import json
-import zipfile
+import os
+import resource
+import time
+import zlib
 from collections.abc import AsyncGenerator, AsyncIterator
 from contextlib import asynccontextmanager
 from decimal import Decimal
 from typing import Any
 
+import docx
 from fastapi import FastAPI
 from httpx import AsyncClient, Response
 from pydantic import SecretStr
@@ -13,19 +17,65 @@ from pydantic import SecretStr
 from app.llm.base import LLMClient, LLMEvent, LLMRequest, LLMResponse, LLMStarted, TextDelta
 from app.llm.connect import get_connector
 from app.models.provider_key import Provider
+from app.services.reading import _extract_with_limits
 
 
-def build_docx() -> bytes:
+def build_pdf(*pages: str, compressed: bytes = b"") -> bytes:
+    """One line of text per page. An empty page is like a scanned one: nothing to read.
+
+    With compressed, every page has this content instead, as it is.
+    """
+    objects = [
+        b"<< /Type /Catalog /Pages 2 0 R >>",
+        b"<< /Type /Pages /Count %d /Kids [%s] >>"
+        % (len(pages), b" ".join(b"%d 0 R" % (4 + 2 * i) for i in range(len(pages)))),
+        b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>",
+    ]
+    for i, text in enumerate(pages):
+        drawing = b"BT /F1 12 Tf 50 700 Td (%s) Tj ET" % text.encode("cp1252")
+        objects += [
+            b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 600 800] /Contents %d 0 R"
+            b" /Resources << /Font << /F1 3 0 R >> >> >>" % (5 + 2 * i),
+            b"<< /Length %d /Filter /FlateDecode >>\nstream\n%s\nendstream"
+            % (len(compressed or zlib.compress(drawing)), compressed or zlib.compress(drawing)),
+        ]
+    file, positions = b"%PDF-1.7\n", []
+    for number, body in enumerate(objects, start=1):
+        positions.append(len(file))
+        file += b"%d 0 obj\n%s\nendobj\n" % (number, body)
+    table = b"".join(b"%010d 00000 n \n" % position for position in positions)
+    size = len(objects) + 1
+    return file + (
+        b"xref\n0 %d\n0000000000 65535 f \n%strailer\n<< /Size %d /Root 1 0 R >>\n"
+        b"startxref\n%d\n%%%%EOF\n" % (size, table, size, len(file))
+    )
+
+
+def build_docx(*paragraphs: str) -> bytes:
+    document = docx.Document()
+    for paragraph in paragraphs:
+        document.add_paragraph(paragraph)
     file = io.BytesIO()
-    with zipfile.ZipFile(file, "w") as package:
-        package.writestr("[Content_Types].xml", "<Types/>")
-        package.writestr("word/document.xml", "<w:document/>")
+    document.save(file)
     return file.getvalue()
 
 
-# Just enough to look real from outside
-PDF = b"%PDF-1.7\n%%EOF\n"
-DOCX = build_docx()
+PDF = build_pdf("Pets are welcome")
+DOCX = build_docx("Pets are welcome")
+
+
+# These run in the process that reads files, which finds them by name
+def never_ends(*_: object) -> None:
+    time.sleep(10)
+
+
+def crash(*_: object) -> None:
+    os._exit(1)
+
+
+def memory_limit_after_reading() -> int:
+    _extract_with_limits("txt", b"text")
+    return resource.getrlimit(resource.RLIMIT_AS)[0]
 
 
 class FakeLLM:
