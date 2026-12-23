@@ -6,7 +6,13 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 
 from app.core.auth import NotSignedInError
+from app.core.vault import UnreadableSecretError, VaultNotConfiguredError
 from app.llm.base import LLMError, LLMNotConfiguredError, LLMUnavailableError, LLMUnreachableError
+from app.llm.key_check import (
+    KeyRejectedError,
+    KeyWithoutPermissionError,
+    ProviderUnavailableError,
+)
 from app.schemas.conversation import ErrorEvent
 from app.services.agents import AgentNotFoundError, VersionConflictError
 from app.services.auth import EmailTakenError, InvalidCredentialsError
@@ -15,6 +21,35 @@ from app.services.conversations import (
     ConversationBusyError,
     ConversationNotFoundError,
 )
+from app.services.provider_keys import InvalidKeyFormatError, KeyNotFoundError
+
+# Problems with a provider key: status, code for the screen and explanation.
+# A refused key is not a 401: that one means that the user has to sign in again.
+KEY_ERRORS: dict[type[Exception], tuple[int, str, str]] = {
+    InvalidKeyFormatError: (422, "invalid_key_format", "This does not look like an API key."),
+    KeyRejectedError: (422, "key_rejected", "The provider did not accept this key."),
+    KeyWithoutPermissionError: (
+        422,
+        "key_without_permission",
+        "The provider knows this key, but it has no permission to list the models.",
+    ),
+    ProviderUnavailableError: (
+        502,
+        "provider_unavailable",
+        "Could not check the key with the provider. Try again in a moment.",
+    ),
+    KeyNotFoundError: (404, "key_not_found", "There is no key for this provider."),
+    UnreadableSecretError: (
+        409,
+        "key_unreadable",
+        "The saved key can no longer be read. Save it again.",
+    ),
+    VaultNotConfiguredError: (
+        503,
+        "vault_not_configured",
+        "The server has no master key to protect the keys (VAULT_KEYS).",
+    ),
+}
 
 
 async def invalid_request(_: Request, exc: Exception) -> JSONResponse:
@@ -81,6 +116,11 @@ async def conversation_busy(_: Request, __: Exception) -> JSONResponse:
     )
 
 
+async def key_error(_: Request, exc: Exception) -> JSONResponse:
+    status_code, code, detail = KEY_ERRORS[type(exc)]
+    return JSONResponse({"code": code, "detail": detail}, status_code)
+
+
 def to_error_event(error: LLMError) -> ErrorEvent:
     """Explain a failure to the user, who cannot fix these: the details stay in the log.
 
@@ -116,3 +156,5 @@ def register_error_handlers(app: FastAPI) -> None:
     app.add_exception_handler(AgentArchivedError, agent_archived)
     app.add_exception_handler(ConversationNotFoundError, conversation_not_found)
     app.add_exception_handler(ConversationBusyError, conversation_busy)
+    for error in KEY_ERRORS:
+        app.add_exception_handler(error, key_error)

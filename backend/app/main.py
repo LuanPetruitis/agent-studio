@@ -1,10 +1,11 @@
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
+import httpx2
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from app.api import agents, auth, conversations, health
+from app.api import agents, auth, conversations, health, provider_keys
 from app.api.errors import register_error_handlers
 from app.core.config import get_settings
 from app.core.database import create_engine, create_session_factory
@@ -24,9 +25,11 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     if settings.anthropic_api_key:
         anthropic = create_anthropic_client(settings.anthropic_api_key.get_secret_value())
     app.state.llm = AnthropicLLM(anthropic) if anthropic else UnconfiguredLLM()
+    app.state.http = httpx2.AsyncClient()
     try:
         yield
     finally:
+        await app.state.http.aclose()
         if anthropic:
             await anthropic.close()
         await engine.dispose()
@@ -43,7 +46,7 @@ def create_app() -> FastAPI:
         # lets the page send the session cookie
         allow_credentials=True,
         # only what the frontend uses today; extend it together with new routes
-        allow_methods=["GET", "POST", "PUT"],
+        allow_methods=["GET", "POST", "PUT", "DELETE"],
         # browsers ask permission before sending JSON
         allow_headers=["Content-Type"],
     )
@@ -52,4 +55,5 @@ def create_app() -> FastAPI:
     app.include_router(auth.router)
     app.include_router(agents.router)
     app.include_router(conversations.router)
+    app.include_router(provider_keys.router)
     return app

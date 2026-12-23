@@ -2,7 +2,6 @@
 
 from dataclasses import dataclass
 from datetime import datetime
-from typing import Literal
 from uuid import UUID
 
 from pydantic import SecretStr
@@ -11,9 +10,9 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.vault import Vault
+from app.llm.key_check import KeyChecker
 from app.models import ProviderKey
-
-Provider = Literal["anthropic", "openai", "google"]
+from app.models.provider_key import Provider
 
 # Real keys are much longer. In a short one, the last 4 characters would reveal too much
 MIN_KEY_LENGTH = 20
@@ -52,7 +51,7 @@ def _clean(key: str) -> str:
 
 async def save_key(
     session: AsyncSession, vault: Vault, workspace_id: UUID, provider: Provider, key: SecretStr
-) -> None:
+) -> SavedKey:
     """Save the key, replacing the previous one of the same provider."""
     clean_key = _clean(key.get_secret_value())
     values = {
@@ -61,14 +60,46 @@ async def save_key(
         "saved_at": func.now(),
     }
     # A single command: two saves at the same time cannot collide
-    await session.execute(
+    saved_at = await session.scalar(
         insert(ProviderKey)
         .values(workspace_id=workspace_id, provider=provider, **values)
         .on_conflict_do_update(
             index_elements=[ProviderKey.workspace_id, ProviderKey.provider], set_=values
         )
+        .returning(ProviderKey.saved_at)
     )
     await session.commit()
+    assert saved_at is not None  # one row is always written
+    return SavedKey(provider, clean_key[-4:], saved_at)
+
+
+async def add_key(
+    session: AsyncSession,
+    vault: Vault,
+    check: KeyChecker,
+    workspace_id: UUID,
+    provider: Provider,
+    key: SecretStr,
+) -> SavedKey:
+    """Save the key only after the provider accepts it. If not, the previous one stays."""
+    clean_key = SecretStr(_clean(key.get_secret_value()))
+    # Give the connection back: the provider may take seconds, and others need the database
+    await session.commit()
+    await check(provider, clean_key)
+    return await save_key(session, vault, workspace_id, provider, clean_key)
+
+
+async def test_key(
+    session: AsyncSession,
+    vault: Vault,
+    check: KeyChecker,
+    workspace_id: UUID,
+    provider: Provider,
+) -> None:
+    """Ask the provider if the saved key still works. It could have been revoked there."""
+    key = await read_key(session, vault, workspace_id, provider)
+    await session.commit()  # same reason as in add_key
+    await check(provider, key)
 
 
 async def list_keys(session: AsyncSession, workspace_id: UUID) -> list[SavedKey]:

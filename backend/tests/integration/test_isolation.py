@@ -63,6 +63,7 @@ async def test_every_private_route_requires_an_account(app: FastAPI, client: Asy
 
     for method, path in routes:
         url = path.replace("{agent_id}", str(uuid4())).replace("{conversation_id}", str(uuid4()))
+        url = url.replace("{provider}", "openai")
         for cookies in ({}, {"Cookie": "session=invented"}):
             response = await client.request(method, url, json={"text": "Hi"}, headers=cookies)
             assert response.status_code == 401, (method, path)
@@ -93,7 +94,9 @@ async def test_one_user_cannot_reach_anything_of_another(
 
     tried = 0
     for method, path in private_routes(app):
-        if "{" not in path:
+        # The address of a key says only the provider: each user reaches their own.
+        # test_provider_keys_api.py checks that they never mix
+        if "{" not in path or path.startswith("/provider-keys"):
             continue
         url = path.format(agent_id=agent["id"], conversation_id=conversation_id)
         response = await other_client.request(method, url, json=bodies.get((method, path)))

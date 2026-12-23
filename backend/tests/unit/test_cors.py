@@ -20,7 +20,7 @@ async def test_does_not_allow_other_origins(client: AsyncClient) -> None:
 async def test_preflight_rejects_methods_not_in_use(client: AsyncClient) -> None:
     response = await client.options(
         "/openapi.json",
-        headers={"Origin": ALLOWED, "Access-Control-Request-Method": "DELETE"},
+        headers={"Origin": ALLOWED, "Access-Control-Request-Method": "PATCH"},
     )
 
     assert response.status_code == 400
