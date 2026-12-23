@@ -1,0 +1,37 @@
+from uuid import UUID
+
+from fastapi import APIRouter, UploadFile, status
+
+from app.core.database import SessionDep
+from app.core.workspace import WorkspaceIdDep
+from app.schemas.document import DocumentResponse
+from app.services import documents as service
+
+router = APIRouter(prefix="/agents/{agent_id}/documents", tags=["documents"])
+
+
+@router.post("", status_code=status.HTTP_201_CREATED)
+async def add_document(
+    agent_id: UUID, file: UploadFile, session: SessionDep, workspace_id: WorkspaceIdDep
+) -> DocumentResponse:
+    """Send a PDF, DOCX, TXT or MD file with up to 10 MB."""
+    document = await service.add_document(
+        # the type announced by the browser is ignored: anyone can write anything there
+        session, workspace_id, agent_id, file.filename or "", await file.read()
+    )  # fmt: skip
+    return DocumentResponse.model_validate(document)
+
+
+@router.get("")
+async def list_documents(
+    agent_id: UUID, session: SessionDep, workspace_id: WorkspaceIdDep
+) -> list[DocumentResponse]:
+    documents = await service.list_documents(session, workspace_id, agent_id)
+    return [DocumentResponse.model_validate(document) for document in documents]
+
+
+@router.delete("/{document_id}", status_code=status.HTTP_204_NO_CONTENT)
+async def delete_document(
+    agent_id: UUID, document_id: UUID, session: SessionDep, workspace_id: WorkspaceIdDep
+) -> None:
+    await service.delete_document(session, workspace_id, agent_id, document_id)

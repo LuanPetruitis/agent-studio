@@ -6,6 +6,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 
 from app.core.auth import NotSignedInError
+from app.core.body_limit import BodyTooLargeError
 from app.core.vault import UnreadableSecretError, VaultNotConfiguredError
 from app.llm.base import LLMError, LLMUnavailableError, LLMUnreachableError
 from app.llm.key_check import (
@@ -22,6 +23,13 @@ from app.services.conversations import (
     ConversationNotFoundError,
     MissingProviderKeyError,
 )
+from app.services.documents import (
+    DocumentNotFoundError,
+    DuplicateDocumentError,
+    FileTooLargeError,
+    TooManyDocumentsError,
+)
+from app.services.files import EmptyFileError, UnsupportedFileError, WrongContentError
 from app.services.provider_keys import InvalidKeyFormatError, KeyNotFoundError
 
 # Problems with a provider key: status, code for the screen and explanation.
@@ -50,6 +58,20 @@ KEY_ERRORS: dict[type[Exception], tuple[int, str, str]] = {
         "vault_not_configured",
         "The server has no master key to protect the keys (VAULT_KEYS).",
     ),
+}
+
+
+# Problems with a file sent by the user: status, code for the screen and explanation
+FILE_ERRORS: dict[type[Exception], tuple[int, str, str]] = {
+    FileTooLargeError: (413, "file_too_large", "The file must have at most 10 MB."),
+    UnsupportedFileError: (415, "unsupported_file", "Only PDF, DOCX, TXT and MD files."),
+    EmptyFileError: (422, "empty_file", "The file is empty."),
+    WrongContentError: (
+        422,
+        "wrong_content",
+        "The content does not match the extension, or the file is damaged.",
+    ),
+    TooManyDocumentsError: (409, "too_many_documents", "The agent has too many documents."),
 }
 
 
@@ -134,6 +156,32 @@ async def key_error(_: Request, exc: Exception) -> JSONResponse:
     return JSONResponse({"code": code, "detail": detail}, status_code)
 
 
+async def body_too_large(_: Request, exc: Exception) -> JSONResponse:
+    assert isinstance(exc, BodyTooLargeError)
+    return JSONResponse({"code": exc.code, "detail": exc.detail}, exc.status_code)
+
+
+async def file_error(_: Request, exc: Exception) -> JSONResponse:
+    status_code, code, detail = FILE_ERRORS[type(exc)]
+    return JSONResponse({"code": code, "detail": detail}, status_code)
+
+
+async def duplicate_document(_: Request, exc: Exception) -> JSONResponse:
+    assert isinstance(exc, DuplicateDocumentError)
+    return JSONResponse(
+        {
+            "code": "duplicate_document",
+            "existing_name": exc.existing_name,
+            "detail": "The agent already has this file.",
+        },
+        status.HTTP_409_CONFLICT,
+    )
+
+
+async def document_not_found(_: Request, __: Exception) -> JSONResponse:
+    return JSONResponse({"detail": "Document not found"}, status.HTTP_404_NOT_FOUND)
+
+
 def to_error_event(error: LLMError) -> ErrorEvent:
     """Explain a failure to the user, who cannot fix these: the details stay in the log.
 
@@ -165,5 +213,10 @@ def register_error_handlers(app: FastAPI) -> None:
     app.add_exception_handler(ConversationNotFoundError, conversation_not_found)
     app.add_exception_handler(ConversationBusyError, conversation_busy)
     app.add_exception_handler(MissingProviderKeyError, missing_provider_key)
+    app.add_exception_handler(BodyTooLargeError, body_too_large)
+    app.add_exception_handler(DuplicateDocumentError, duplicate_document)
+    app.add_exception_handler(DocumentNotFoundError, document_not_found)
     for error in KEY_ERRORS:
         app.add_exception_handler(error, key_error)
+    for error in FILE_ERRORS:
+        app.add_exception_handler(error, file_error)

@@ -16,6 +16,7 @@ dependencies = [
     "httpx2>=2.18.1",
     "openai>=3.74.1",
     "pydantic-settings>=2.16.4",
+    "python-multipart>=0.0.37",
     "sqlalchemy[asyncio]>=2.1.10",
     "uvicorn[standard]>=0.58.0",
 ]

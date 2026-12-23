@@ -1,4 +1,6 @@
+import io
 import json
+import zipfile
 from collections.abc import AsyncGenerator, AsyncIterator
 from contextlib import asynccontextmanager
 from decimal import Decimal
@@ -11,6 +13,19 @@ from pydantic import SecretStr
 from app.llm.base import LLMClient, LLMEvent, LLMRequest, LLMResponse, LLMStarted, TextDelta
 from app.llm.connect import get_connector
 from app.models.provider_key import Provider
+
+
+def build_docx() -> bytes:
+    file = io.BytesIO()
+    with zipfile.ZipFile(file, "w") as package:
+        package.writestr("[Content_Types].xml", "<Types/>")
+        package.writestr("word/document.xml", "<w:document/>")
+    return file.getvalue()
+
+
+# Just enough to look real from outside
+PDF = b"%PDF-1.7\n%%EOF\n"
+DOCX = build_docx()
 
 
 class FakeLLM:

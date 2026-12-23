@@ -1,0 +1,165 @@
+import asyncio
+import hashlib
+from typing import Any
+from uuid import uuid4
+
+import pytest
+from fastapi import FastAPI
+from httpx import AsyncClient, Response
+from sqlalchemy import text
+from sqlalchemy.exc import IntegrityError
+
+from app.core.body_limit import MAX_FILE_BYTES
+from app.services import documents as service
+from app.services.files import check_content
+from tests.helpers import DOCX, PDF, create_agent
+
+pytestmark = [
+    pytest.mark.integration,
+    pytest.mark.usefixtures("migrated_database", "running_app", "in_default_workspace"),
+]
+
+
+@pytest.fixture
+async def url(client: AsyncClient) -> str:
+    return f"/agents/{(await create_agent(client))['id']}/documents"
+
+
+async def send(client: AsyncClient, url: str, name: str, content: bytes) -> Response:
+    return await client.post(url, files={"file": (name, content)})
+
+
+async def names(client: AsyncClient, url: str) -> list[str]:
+    return [document["name"] for document in (await client.get(url)).json()]
+
+
+@pytest.mark.parametrize(
+    ("name", "content", "kind"),
+    [
+        ("rules.pdf", PDF, "pdf"),
+        ("rules.docx", DOCX, "docx"),
+        ("Regras da casa ção.txt", "Olá".encode(), "txt"),
+        ("rules.md", b"# Rules", "md"),
+    ],
+)
+async def test_a_file_is_saved_as_it_came(
+    app: FastAPI, client: AsyncClient, url: str, name: str, content: bytes, kind: str
+) -> None:
+    response = await send(client, url, name, content)
+
+    assert response.status_code == 201, response.text
+    document = response.json()
+    assert (document["name"], document["kind"], document["size_bytes"]) == (
+        name,
+        kind,
+        len(content),
+    )
+    assert (await client.get(url)).json() == [document]
+    async with app.state.session_factory() as session:
+        [row] = await session.execute(text("SELECT content, content_hash FROM documents"))
+    assert row.content == content
+    assert row.content_hash == hashlib.sha256(content).digest()
+
+
+@pytest.mark.parametrize(
+    ("name", "content", "status", "code"),
+    [
+        ("program.exe", b"MZ", 415, "unsupported_file"),
+        ("rules.pdf", b"MZ", 422, "wrong_content"),
+        ("rules.txt", b"  ", 422, "empty_file"),
+        ("rules.txt", b"x" * (MAX_FILE_BYTES + 1), 413, "file_too_large"),
+    ],
+)
+async def test_a_refused_file_leaves_nothing_behind(
+    client: AsyncClient, url: str, name: str, content: bytes, status: int, code: str
+) -> None:
+    response = await send(client, url, name, content)
+
+    assert (response.status_code, response.json()["code"]) == (status, code)
+    assert await names(client, url) == []
+
+
+async def test_the_largest_file_is_accepted(client: AsyncClient, url: str) -> None:
+    assert (await send(client, url, "big.txt", b"x" * MAX_FILE_BYTES)).status_code == 201
+
+
+async def test_the_same_content_is_saved_once_per_agent(client: AsyncClient, url: str) -> None:
+    await send(client, url, "rules.pdf", PDF)
+
+    repeated = await send(client, url, "copy.pdf", PDF)
+
+    assert repeated.status_code == 409
+    assert repeated.json()["code"] == "duplicate_document"
+    assert repeated.json()["existing_name"] == "rules.pdf"
+    other = f"/agents/{(await create_agent(client))['id']}/documents"
+    assert (await send(client, other, "rules.pdf", PDF)).status_code == 201
+
+
+async def test_files_sent_together_respect_the_rules(
+    client: AsyncClient, url: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    same = await asyncio.gather(*(send(client, url, f"{i}.pdf", PDF) for i in range(5)))
+    assert sorted(r.status_code for r in same) == [201, 409, 409, 409, 409]
+
+    monkeypatch.setattr(service, "MAX_DOCUMENTS", 3)
+    others = await asyncio.gather(*(send(client, url, f"{i}.txt", b"%d" % i) for i in range(5)))
+    assert sorted(r.status_code for r in others) == [201, 201, 409, 409, 409]
+    codes = {r.json()["code"] for r in others if r.status_code == 409}
+    assert codes == {"too_many_documents"}
+    assert len(await names(client, url)) == 3
+
+
+async def test_a_deleted_document_can_be_sent_again(client: AsyncClient, url: str) -> None:
+    document = (await send(client, url, "rules.pdf", PDF)).json()
+    other = f"/agents/{(await create_agent(client))['id']}/documents"
+
+    wrong_agent = await client.delete(f"{other}/{document['id']}")
+    deleted = await client.delete(f"{url}/{document['id']}")
+    again = await client.delete(f"{url}/{document['id']}")
+
+    assert [r.status_code for r in (wrong_agent, deleted, again)] == [404, 204, 404]
+    assert await names(client, url) == []
+    assert (await send(client, url, "rules.pdf", PDF)).status_code == 201
+
+
+async def test_an_unknown_agent_has_no_documents(client: AsyncClient) -> None:
+    url = f"/agents/{uuid4()}/documents"
+
+    assert (await send(client, url, "rules.pdf", PDF)).status_code == 404
+    assert (await client.get(url)).status_code == 404
+
+
+async def test_no_database_connection_is_held_while_the_file_is_examined(
+    app: FastAPI, client: AsyncClient, url: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    pool = app.state.session_factory.kw["bind"].pool
+    in_use: list[int] = []
+
+    def watching(kind: Any, content: bytes) -> None:
+        in_use.append(pool.checkedout())
+        check_content(kind, content)
+
+    monkeypatch.setattr(service, "check_content", watching)
+
+    await send(client, url, "rules.pdf", PDF)
+
+    assert in_use == [0]
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        "size_bytes = 1",
+        "content = ''",
+        "content_hash = 'short'",
+        "kind = 'exe'",
+    ],
+)
+async def test_the_database_rejects_inconsistent_documents(
+    app: FastAPI, client: AsyncClient, url: str, change: str
+) -> None:
+    await send(client, url, "rules.pdf", PDF)
+
+    async with app.state.session_factory() as session:
+        with pytest.raises(IntegrityError):
+            await session.execute(text(f"UPDATE documents SET {change}"))

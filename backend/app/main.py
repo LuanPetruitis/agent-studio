@@ -5,8 +5,9 @@ import httpx2
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from app.api import agents, auth, conversations, health, provider_keys
+from app.api import agents, auth, conversations, documents, health, provider_keys
 from app.api.errors import register_error_handlers
+from app.core.body_limit import BodyLimitMiddleware
 from app.core.config import get_settings
 from app.core.database import create_engine, create_session_factory
 from app.core.origin import OriginCheckMiddleware
@@ -30,6 +31,7 @@ def create_app() -> FastAPI:
     """Build the application. Uvicorn calls this factory, so importing it has no side effects."""
     app = FastAPI(title="Agent Studio API", version="0.1.0", lifespan=lifespan)
     origins = get_settings().cors_origins
+    app.add_middleware(BodyLimitMiddleware)
     app.add_middleware(OriginCheckMiddleware, allowed=origins)
     app.add_middleware(
         CORSMiddleware,
@@ -46,5 +48,6 @@ def create_app() -> FastAPI:
     app.include_router(auth.router)
     app.include_router(agents.router)
     app.include_router(conversations.router)
+    app.include_router(documents.router)
     app.include_router(provider_keys.router)
     return app

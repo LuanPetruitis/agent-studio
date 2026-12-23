@@ -9,7 +9,7 @@ from fastapi import FastAPI
 from httpx import ASGITransport, AsyncClient
 
 from app.llm.key_check import get_key_checker
-from tests.helpers import FakeLLM, create_agent, use_llm
+from tests.helpers import PDF, FakeLLM, create_agent, use_llm
 
 pytestmark = [
     pytest.mark.integration,
@@ -76,7 +76,7 @@ async def test_every_private_route_requires_an_account(app: FastAPI, client: Asy
 
     for method, path in routes:
         url = path.replace("{agent_id}", str(uuid4())).replace("{conversation_id}", str(uuid4()))
-        url = url.replace("{provider}", "openai")
+        url = url.replace("{provider}", "openai").replace("{document_id}", str(uuid4()))
         for cookies in ({}, {"Cookie": "session=invented"}):
             response = await client.request(method, url, json={"text": "Hi"}, headers=cookies)
             assert response.status_code == 401, (method, path)
@@ -95,7 +95,10 @@ async def test_one_user_cannot_reach_anything_of_another(
     await save_key(app, client, ANA_KEY)
     agent = await create_agent(client, name="Secret agent")
     conversation_id = await conversation_of(client, agent["id"])
-    before = await everything(client)
+    documents = f"/agents/{agent['id']}/documents"
+    sent = await client.post(documents, files={"file": ("secret.pdf", PDF)})
+    document_id = sent.json()["id"]
+    before = await everything(client) + [(await client.get(documents)).json()]
     calls = len(llm.requests)
     bodies: dict[tuple[str, str], Any] = {
         ("PUT", "/agents/{agent_id}"): {
@@ -112,18 +115,23 @@ async def test_one_user_cannot_reach_anything_of_another(
         # test_provider_keys_api.py checks that they never mix
         if "{" not in path or path.startswith("/provider-keys"):
             continue
-        url = path.format(agent_id=agent["id"], conversation_id=conversation_id)
-        response = await other_client.request(method, url, json=bodies.get((method, path)))
+        url = path.format(
+            agent_id=agent["id"], conversation_id=conversation_id, document_id=document_id
+        )
+        if (method, path) == ("POST", "/agents/{agent_id}/documents"):
+            response = await other_client.post(url, files={"file": ("mine.pdf", PDF)})
+        else:
+            response = await other_client.request(method, url, json=bodies.get((method, path)))
         # 404 and not 403: do not even confirm that it exists
         assert response.status_code == 404, (method, path)
         tried += 1
 
-    assert tried >= 8
+    assert tried >= 11
     assert (await other_client.get("/agents")).json() == []
     assert (await other_client.get("/conversations")).json() == []
     params = {"agent_id": agent["id"]}
     assert (await other_client.get("/conversations", params=params)).json() == []
-    assert await everything(client) == before
+    assert await everything(client) + [(await client.get(documents)).json()] == before
     assert len(llm.requests) == calls
 
 
