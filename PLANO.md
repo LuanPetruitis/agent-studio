@@ -285,7 +285,7 @@ O layout vem depois das versões para redesenhar de uma vez todas as telas da fa
 | Etapa | Entrega | Status |
 |---|---|---|
 | 01 | Envio de documentos: tabela, API e limites | ✅ |
-| 02 | Extração de texto de PDF, DOCX, TXT e MD | ⏳ |
+| 02 | Extração de texto de PDF, DOCX, TXT e MD | ✅ |
 | 03 | Divisão em trechos (*chunking*) | ⏳ |
 | 04 | Embeddings, com um teste em português para escolher o modelo | ⏳ |
 | 05 | Processamento em segundo plano, com status | ⏳ |
