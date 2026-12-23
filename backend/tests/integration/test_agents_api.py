@@ -11,19 +11,12 @@ from sqlalchemy import select
 
 from app.core.workspace import DEFAULT_WORKSPACE_ID, get_workspace_id
 from app.models import Workspace
+from tests.helpers import create_agent
 
 pytestmark = [
     pytest.mark.integration,
     pytest.mark.usefixtures("migrated_database", "running_app"),
 ]
-
-
-async def create(client: AsyncClient, name: str = "Support", **config: object) -> dict[str, Any]:
-    body = {"name": name, "config": {"system_prompt": "You are a support agent.", **config}}
-    response = await client.post("/agents", json=body)
-    assert response.status_code == 201, response.text
-    agent: dict[str, Any] = response.json()
-    return agent
 
 
 def edit(agent: dict[str, Any], name: str | None = None, **changes: object) -> dict[str, Any]:
@@ -37,7 +30,7 @@ def edit(agent: dict[str, Any], name: str | None = None, **changes: object) -> d
 
 
 async def test_create_starts_at_version_one(client: AsyncClient) -> None:
-    agent = await create(client, name="Atenção ao Cliente")
+    agent = await create_agent(client, name="Atenção ao Cliente")
 
     assert agent["slug"] == "atencao-ao-cliente"
     assert agent["archived_at"] is None
@@ -52,7 +45,7 @@ async def test_invalid_body_returns_422(client: AsyncClient) -> None:
 
 
 async def test_editing_the_config_creates_a_version(client: AsyncClient) -> None:
-    agent = await create(client)
+    agent = await create_agent(client)
 
     response = await client.put(f"/agents/{agent['id']}", json=edit(agent, tone="Formal"))
 
@@ -64,7 +57,7 @@ async def test_editing_the_config_creates_a_version(client: AsyncClient) -> None
 
 
 async def test_renaming_creates_no_version_and_keeps_the_slug(client: AsyncClient) -> None:
-    agent = await create(client)
+    agent = await create_agent(client)
 
     renamed = (await client.put(f"/agents/{agent['id']}", json=edit(agent, name="New name"))).json()
 
@@ -72,7 +65,7 @@ async def test_renaming_creates_no_version_and_keeps_the_slug(client: AsyncClien
 
 
 async def test_edit_based_on_an_old_version_is_refused(client: AsyncClient) -> None:
-    agent = await create(client)
+    agent = await create_agent(client)
     url = f"/agents/{agent['id']}"
     await client.put(url, json=edit(agent, tone="Formal"))
 
@@ -84,7 +77,7 @@ async def test_edit_based_on_an_old_version_is_refused(client: AsyncClient) -> N
 
 
 async def test_simultaneous_edits_have_exactly_one_winner(client: AsyncClient) -> None:
-    agent = await create(client)
+    agent = await create_agent(client)
     url = f"/agents/{agent['id']}"
 
     responses = await asyncio.gather(
@@ -96,13 +89,13 @@ async def test_simultaneous_edits_have_exactly_one_winner(client: AsyncClient) -
 
 
 async def test_simultaneous_creations_get_different_slugs(client: AsyncClient) -> None:
-    agents = await asyncio.gather(*(create(client, name="Bot") for _ in range(4)))
+    agents = await asyncio.gather(*(create_agent(client, name="Bot") for _ in range(4)))
 
     assert sorted(agent["slug"] for agent in agents) == ["bot", "bot-2", "bot-3", "bot-4"]
 
 
 async def test_archive_and_unarchive(client: AsyncClient) -> None:
-    kept, archived = await create(client, name="Kept"), await create(client, name="Old")
+    kept, archived = await create_agent(client, name="Kept"), await create_agent(client, name="Old")
     url = f"/agents/{archived['id']}"
 
     first = (await client.post(f"{url}/archive")).json()
@@ -119,7 +112,7 @@ async def test_archive_and_unarchive(client: AsyncClient) -> None:
 
 
 async def test_list_shows_the_current_version_without_the_prompt(client: AsyncClient) -> None:
-    agent = await create(client)
+    agent = await create_agent(client)
     await client.put(f"/agents/{agent['id']}", json=edit(agent, model="claude-haiku-5-5"))
 
     [item] = (await client.get("/agents")).json()
@@ -141,7 +134,7 @@ REQUESTS = [
 async def test_another_workspace_cannot_reach_the_agent(
     app: FastAPI, client: AsyncClient, method: str, path: str
 ) -> None:
-    agent = await create(client)
+    agent = await create_agent(client)
     body = edit(agent, name="Invaded") if method == "PUT" else None
     app.dependency_overrides[get_workspace_id] = lambda: uuid4()
 
@@ -169,7 +162,7 @@ async def test_migration_creates_the_default_workspace(running_app: FastAPI) -> 
 async def test_undoing_the_workspace_migration_keeps_existing_agents(
     client: AsyncClient, alembic_config: Config
 ) -> None:
-    agent = await create(client)
+    agent = await create_agent(client)
 
     # Alembic starts its own event loop, so it needs another thread
     await asyncio.to_thread(command.downgrade, alembic_config, "0002")

@@ -1,0 +1,19 @@
+from app.schemas.agent import AgentConfig
+
+
+def build_system_prompt(agent_name: str, config: AgentConfig) -> str:
+    """Turn the configuration screen into the text the model reads before the conversation.
+
+    Same input, same text: no dates or random values, which would prevent prompt caching.
+    """
+    sections = [f"You are {agent_name}, a virtual assistant."]
+    if config.goal.strip():
+        sections.append(f"<goal>\n{config.goal.strip()}\n</goal>")
+    if config.tone.strip():
+        sections.append(f"<tone>\n{config.tone.strip()}\n</tone>")
+    sections.append(
+        f"<language>\nAnswer in {config.language}, unless the user writes in another "
+        "language.\n</language>"
+    )
+    sections.append(f"<instructions>\n{config.system_prompt.strip()}\n</instructions>")
+    return "\n\n".join(sections)
