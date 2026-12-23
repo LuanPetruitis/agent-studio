@@ -20,13 +20,21 @@ Os conceitos que aparecem no vídeo:
 
 🔹 System prompt: as regras do agente, que o modelo lê antes de cada resposta.
 
-🔹 Streaming: o texto aparece enquanto é escrito. A resposta não fica pronta antes, mas a espera parece menor.
+🔹 Streaming: o texto aparece enquanto é escrito, e a espera parece menor.
 
 🔹 Memória: o modelo não guarda nada. Quem lembra é o sistema, que reenvia o histórico a cada mensagem.
 
 🔹 Tokens e custo: como o histórico vai junto, conversas longas custam mais. Cada resposta mostra o preço.
 
-🔹 Versões: mudar uma frase do prompt muda o comportamento. Cada alteração fica salva, para comparar e voltar atrás.
+🔹 Versões: cada mudança no prompt fica salva, para comparar e voltar atrás.
+
+Como foi construído:
+
+⚙️ Backend: Python com FastAPI, e streaming via SSE
+🖥️ Frontend: Next.js, React, TypeScript e Tailwind
+🗄️ Banco: PostgreSQL, já com pgvector para a fase de RAG
+🤖 IA: API da Anthropic (Claude), atrás de uma interface própria, para receber outros provedores
+🧪 Qualidade: mais de 250 testes, Docker Compose e CI no GitHub Actions
 
 O que vem agora:
 
@@ -41,7 +49,7 @@ O link do código está no primeiro comentário.
 
 Se você pudesse criar um agente hoje, que tarefa daria a ele?
 
-#AIEngineering #LLM #AgentesDeIA #Python #AprendendoEmPúblico
+#AIEngineering #LLM #FastAPI #NextJS #AprendendoEmPúblico
 
 ## Primeiro comentário
 
