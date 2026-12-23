@@ -37,8 +37,8 @@ export function ProviderKeys() {
           de novo, só os 4 últimos caracteres.
         </p>
         <p className="text-sm text-muted-foreground">
-          As conversas ainda usam a chave do servidor. A escolha do provedor em cada agente chega em
-          breve.
+          Cada agente usa a chave do provedor do modelo dele, e o gasto vai para a sua conta nesse
+          provedor.
         </p>
       </div>
 

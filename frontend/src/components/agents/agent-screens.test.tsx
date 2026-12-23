@@ -22,7 +22,7 @@ async function type(label: string, text: string) {
 
 /** Open the edit screen of an agent at version 1. */
 async function openEditor() {
-  const api = mockApi();
+  const api = mockApi({ keys: ["anthropic"] });
   api.answer(agent);
   render(<AgentEditor id="a1" />);
   await screen.findByLabelText("Nome");
@@ -30,7 +30,7 @@ async function openEditor() {
 }
 
 test("creates an agent, opens it and leaves an empty form behind", async () => {
-  const api = mockApi();
+  const api = mockApi({ keys: ["anthropic"] });
   api.answer(agent, 201);
   render(<NewAgent />);
 
@@ -57,8 +57,31 @@ test("creates an agent, opens it and leaves an empty form behind", async () => {
   await waitFor(() => expect(field("Nome").value).toBe(""));
 });
 
+test("offers the models of each provider and warns when its key is missing", async () => {
+  const api = mockApi({ keys: ["anthropic"] });
+  api.answer(agent, 201);
+  render(<NewAgent />);
+  const groups = [...field("Modelo").querySelectorAll("optgroup")];
+  expect(groups.map((group) => [group.label, group.children.length])).toEqual([
+    ["Anthropic", 3],
+    ["OpenAI", 3],
+    ["Google", 3],
+  ]);
+  expect(screen.queryByText(/ainda não cadastrou/)).toBeNull();
+
+  await userEvent.selectOptions(field("Modelo"), "gpt-6.2-sol");
+  expect(await screen.findByText(/Este modelo é da OpenAI/)).toBeTruthy();
+
+  // only a warning: the agent can be created first and the key saved later
+  await type("Nome", "Bia");
+  await type("Instruções do agente", "Ajude.");
+  await userEvent.click(button("Criar agente"));
+  await waitFor(() => expect(api.calls()).toHaveLength(1));
+  expect(api.calls()[0].body.config.model).toBe("gpt-6.2-sol");
+});
+
 test("shows each error next to its field and focuses the first one", async () => {
-  const api = mockApi();
+  const api = mockApi({ keys: ["anthropic"] });
   // out of the screen order on purpose
   api.answer(
     validationError(
@@ -82,7 +105,7 @@ test("shows each error next to its field and focuses the first one", async () =>
 });
 
 test("keeps what was typed when the network fails", async () => {
-  mockApi().networkError();
+  mockApi({ keys: ["anthropic"] }).networkError();
   render(<NewAgent />);
   await type("Nome", "Bia");
 
@@ -173,7 +196,7 @@ test("asks before leaving only when there is something to lose", async () => {
 });
 
 test("an unknown agent has a way back", async () => {
-  mockApi().answer({ detail: "Agent not found" }, 404);
+  mockApi({ keys: ["anthropic"] }).answer({ detail: "Agent not found" }, 404);
 
   render(<AgentEditor id="missing" />);
 
@@ -195,7 +218,7 @@ test("two forms in the same document do not mix their labels", async () => {
 });
 
 test("keeps a language that is not on the list", async () => {
-  const api = mockApi();
+  const api = mockApi({ keys: ["anthropic"] });
   const french = structuredClone(agent);
   french.current_version.config.language = "fr";
   api.answer(french);

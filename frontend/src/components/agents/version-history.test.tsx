@@ -29,7 +29,7 @@ const item = (number: number) => screen.getAllByRole("listitem").at(-number)!;
 
 /** Open the agent at the newest version, with its history on the screen. */
 async function openHistory(versions = [V3, V2, V1]) {
-  const api = mockApi();
+  const api = mockApi({ keys: ["anthropic"] });
   api.answer(at(versions[0]));
   render(<AgentEditor id="a1" />);
   api.answer(versions);
@@ -43,7 +43,7 @@ async function openDetails(number: number) {
 }
 
 test("downloads the history only when asked", async () => {
-  const api = mockApi();
+  const api = mockApi({ keys: ["anthropic"] });
   api.answer(at(V3));
   render(<AgentEditor id="a1" />);
   await screen.findByRole("button", { name: "Versões" });
@@ -52,7 +52,7 @@ test("downloads the history only when asked", async () => {
 });
 
 test("changing tabs keeps what was typed", async () => {
-  const api = mockApi();
+  const api = mockApi({ keys: ["anthropic"] });
   api.answer(at(V1));
   render(<AgentEditor id="a1" />);
   await userEvent.type(await screen.findByLabelText("Tom de voz"), "!");
@@ -193,7 +193,7 @@ test("saving in the form updates the open history", async () => {
 });
 
 test("recovers when the history cannot be loaded", async () => {
-  const api = mockApi();
+  const api = mockApi({ keys: ["anthropic"] });
   api.answer(at(V1));
   render(<AgentEditor id="a1" />);
   api.networkError();

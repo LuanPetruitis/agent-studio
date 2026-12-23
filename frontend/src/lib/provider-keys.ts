@@ -5,7 +5,16 @@ export type Provider = "anthropic" | "openai" | "google";
 /** Mirrors ProviderKeyResponse in backend/app/schemas/provider_key.py. The key itself never comes. */
 export type ProviderKey = { provider: Provider; last_four: string; saved_at: string };
 
-export const PROVIDERS: { id: Provider; name: string; company: string; createAt: string }[] = [
+type ProviderInfo = {
+  id: Provider;
+  name: string;
+  company: string;
+  createAt: string;
+  /** Something to know before creating the key. */
+  warning?: string;
+};
+
+export const PROVIDERS: ProviderInfo[] = [
   {
     id: "anthropic",
     name: "Claude",
@@ -23,6 +32,8 @@ export const PROVIDERS: { id: Provider; name: string; company: string; createAt:
     name: "Gemini",
     company: "Google",
     createAt: "https://aistudio.google.com/apikey",
+    warning:
+      "No plano gratuito, o Google usa as conversas para melhorar os produtos dele. No pago, não.",
   },
 ];
 

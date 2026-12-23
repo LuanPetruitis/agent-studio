@@ -4,6 +4,7 @@ import Link from "next/link";
 import { type KeyboardEvent, type SubmitEvent, useEffect, useRef, useState } from "react";
 
 import { Bubble, MessageBubble } from "@/components/chat/message-bubble";
+import { MissingKeyNotice, SettingsLink } from "@/components/missing-key-notice";
 import { Notice } from "@/components/notice";
 import { Button, buttonVariants } from "@/components/ui/button";
 import {
@@ -30,19 +31,34 @@ import {
 } from "@/lib/chat";
 
 const PROVIDER_ERRORS: Record<ProviderErrorCode, string> = {
-  not_configured: "Falta configurar a chave do provedor de IA (ANTHROPIC_API_KEY).",
   unreachable:
     "Não foi possível falar com o provedor de IA. Verifique a internet do servidor e tente de novo.",
   unavailable: "O provedor de IA está sobrecarregado. Tente de novo em instantes.",
   rejected: "O provedor de IA recusou o pedido. Verifique a chave e o saldo da conta.",
 };
 
+// The user fixes these in the settings
+const KEY_PROBLEMS: Record<string, string> = {
+  missing_provider_key: "Falta a sua chave do provedor deste modelo. Cadastre-a para conversar.",
+  key_unreadable: "A sua chave deste provedor não pode mais ser lida. Cadastre-a de novo.",
+};
+
+function isKeyProblem(error: unknown): boolean {
+  if (error instanceof ProviderError) return error.code === "rejected";
+  return (codeOf(error) ?? "") in KEY_PROBLEMS;
+}
+
+function codeOf(error: unknown): string | undefined {
+  return error instanceof ApiError ? (error.body as { code?: string } | null)?.code : undefined;
+}
+
 function describeError(error: unknown): string {
   if (error instanceof ProviderError) {
     return PROVIDER_ERRORS[error.code] ?? "O provedor de IA falhou. Tente de novo.";
   }
   if (error instanceof ApiError) {
-    const code = (error.body as { code?: string } | null)?.code;
+    const code = codeOf(error);
+    if (code && code in KEY_PROBLEMS) return KEY_PROBLEMS[code];
     if (code === "agent_archived") return "Este agente foi arquivado. Restaure-o para conversar.";
     if (code === "conversation_busy") {
       return "O agente ainda está terminando a resposta anterior.";
@@ -121,7 +137,7 @@ export function Chat({
   // The question and the pieces of the answer being written
   const [pending, setPending] = useState<{ question: string; answer: string } | null>(null);
   const [draft, setDraft] = useState("");
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<unknown>(null);
   const controllerRef = useRef<AbortController | null>(null);
   const logRef = useRef<HTMLDivElement>(null);
   const followRef = useRef(true);
@@ -175,7 +191,7 @@ export function Chat({
       if (saved) show(saved);
       // Give the question back, unless the person is already writing another one
       else setDraft((typed) => typed || question);
-      if (!controller.signal.aborted) setError(describeError(caught));
+      if (!controller.signal.aborted) setError(caught);
     } finally {
       setPending(null);
     }
@@ -258,7 +274,15 @@ export function Chat({
       </p>
 
       <CardFooter className="flex-col items-stretch gap-3">
-        {error && <Notice>{error}</Notice>}
+        {error !== null && (
+          <Notice>
+            <p>{describeError(error)}</p>
+            {isKeyProblem(error) && <SettingsLink />}
+          </Notice>
+        )}
+        {error === null && !archived && (
+          <MissingKeyNotice model={conversation?.model ?? version.config.model} />
+        )}
         {outdated && (
           <p className="text-sm">
             O agente já está na versão {version.number}, e esta conversa continua na{" "}

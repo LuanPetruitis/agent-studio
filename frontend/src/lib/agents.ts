@@ -1,9 +1,19 @@
 import { ApiError, request } from "@/lib/api";
+import { type Provider, PROVIDERS } from "@/lib/provider-keys";
 import { describeFields } from "@/lib/validation";
 
-// These types mirror backend/app/schemas/agent.py
+// These types mirror backend/app/schemas/agent.py and backend/app/llm/catalog.py
 
-export type ModelId = "claude-opus-5-6" | "claude-sonnet-5-6" | "claude-haiku-5-5";
+export type ModelId =
+  | "claude-opus-5-6"
+  | "claude-sonnet-5-6"
+  | "claude-haiku-5-5"
+  | "gpt-6.3-astra"
+  | "gpt-6.2-sol"
+  | "gpt-6-luna"
+  | "gemini-4-carbon"
+  | "gemini-4-neon"
+  | "gemini-helium";
 export type Effort = "low" | "medium" | "high" | "xhigh" | "max";
 
 export type AgentConfig = {
@@ -46,10 +56,55 @@ export type AgentSummary = {
 /** What the form edits: the name is outside the config because renaming creates no version. */
 export type AgentDraft = { name: string } & AgentConfig;
 
-export const MODELS: Record<ModelId, { name: string; hint: string }> = {
-  "claude-opus-5-6": { name: "Claude Opus 5.6", hint: "o mais capaz, para atendimentos difíceis" },
-  "claude-sonnet-5-6": { name: "Claude Sonnet 5.6", hint: "equilíbrio, metade do preço do Opus" },
-  "claude-haiku-5-5": { name: "Claude Haiku 5.5", hint: "o mais barato, para perguntas simples" },
+type Model = { provider: Provider; name: string; hint: string };
+
+/** From the most capable to the cheapest of each provider. */
+export const MODELS: Record<ModelId, Model> = {
+  "claude-opus-5-6": {
+    provider: "anthropic",
+    name: "Claude Opus 5.6",
+    hint: "o mais capaz da Anthropic",
+  },
+  "claude-sonnet-5-6": {
+    provider: "anthropic",
+    name: "Claude Sonnet 5.6",
+    hint: "equilíbrio, metade do preço do Opus",
+  },
+  "claude-haiku-5-5": {
+    provider: "anthropic",
+    name: "Claude Haiku 5.5",
+    hint: "o mais barato, para perguntas simples",
+  },
+  "gpt-6.3-astra": {
+    provider: "openai",
+    name: "GPT-6.3 Astra",
+    hint: "o mais capaz da OpenAI, e o mais caro da lista",
+  },
+  "gpt-6.2-sol": {
+    provider: "openai",
+    name: "GPT-6.2 Sol",
+    hint: "equilíbrio, um quarto do preço do Astra",
+  },
+  "gpt-6-luna": {
+    provider: "openai",
+    name: "GPT-6 Luna",
+    hint: "o mais barato, para perguntas simples",
+  },
+  "gemini-4-carbon": {
+    provider: "google",
+    name: "Gemini 4 Carbon",
+    hint: "o mais capaz do Google, só no plano pago",
+  },
+  "gemini-4-neon": {
+    provider: "google",
+    name: "Gemini 4 Neon",
+    hint: "mais rápido, só no plano pago",
+  },
+  "gemini-helium": {
+    provider: "google",
+    name: "Gemini Helium",
+    hint: "o mais barato do Google, também no plano gratuito",
+  },
 };
 
 export const EFFORTS: Record<Effort, string> = {
@@ -100,6 +155,11 @@ export function describeValue(field: keyof AgentConfig, config: AgentConfig): st
 
 export function modelName(model: string): string {
   return MODELS[model as ModelId]?.name ?? model;
+}
+
+export function providerOf(model: string) {
+  const id = MODELS[model as ModelId]?.provider;
+  return PROVIDERS.find((provider) => provider.id === id);
 }
 
 export function toDraft(agent: Agent): AgentDraft {

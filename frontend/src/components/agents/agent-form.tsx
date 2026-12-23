@@ -2,12 +2,13 @@
 
 import { type SubmitEvent, type ReactNode, useEffect, useId, useRef, useState } from "react";
 
+import { MissingKeyNotice } from "@/components/missing-key-notice";
 import { Notice } from "@/components/notice";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
+import { NativeSelect, NativeSelectOptGroup, NativeSelectOption } from "@/components/ui/native-select";
 import { Textarea } from "@/components/ui/textarea";
 import {
   type AgentDraft,
@@ -20,6 +21,7 @@ import {
   MODELS,
   type SaveError,
 } from "@/lib/agents";
+import { PROVIDERS } from "@/lib/provider-keys";
 import { useUnsavedWarning } from "@/lib/use-unsaved-warning";
 
 function isSame(a: AgentDraft, b: AgentDraft): boolean {
@@ -201,13 +203,20 @@ export function AgentForm({ initial, submitLabel, isNew = false, onSave, onReloa
               value={draft.model}
               onChange={(event) => change("model", event.target.value as ModelId)}
             >
-              {Object.entries(MODELS).map(([value, { name, hint }]) => (
-                <NativeSelectOption key={value} value={value}>
-                  {name}: {hint}
-                </NativeSelectOption>
+              {PROVIDERS.map(({ id, company }) => (
+                <NativeSelectOptGroup key={id} label={company}>
+                  {Object.entries(MODELS)
+                    .filter(([, model]) => model.provider === id)
+                    .map(([value, { name, hint }]) => (
+                      <NativeSelectOption key={value} value={value}>
+                        {name}: {hint}
+                      </NativeSelectOption>
+                    ))}
+                </NativeSelectOptGroup>
               ))}
             </NativeSelect>
           </Field>
+          <MissingKeyNotice model={draft.model} />
           <div className="grid gap-4 sm:grid-cols-2">
             <Field id={`${prefix}-effort`} label={CONFIG_LABELS.effort} error={fieldErrors.effort}>
               <NativeSelect

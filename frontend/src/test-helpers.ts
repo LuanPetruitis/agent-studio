@@ -2,6 +2,7 @@ import { vi } from "vitest";
 
 import type { Agent, AgentSummary } from "@/lib/agents";
 import type { Conversation, ConversationSummary, Message } from "@/lib/chat";
+import type { Provider } from "@/lib/provider-keys";
 
 export const agent: Agent = {
   id: "a1",
@@ -44,10 +45,25 @@ export function agentAt(version: number, tone: string): Agent {
   };
 }
 
-/** Replaces the network. Each call takes the next answer, in order. */
-export function mockApi() {
+/** The answer of GET /provider-keys. */
+export const savedKeys = (...providers: Provider[]) =>
+  providers.map((provider) => ({
+    provider,
+    last_four: "1111",
+    saved_at: "2026-12-23T12:00:00Z",
+  }));
+
+/**
+ * Replaces the network. Each call takes the next answer, in order. With `keys`, the question about
+ * the saved keys, which many screens make on the side, is answered apart and not counted.
+ */
+export function mockApi({ keys }: { keys?: Provider[] } = {}) {
   const fetchMock = vi.fn<typeof fetch>();
-  vi.stubGlobal("fetch", fetchMock);
+  vi.stubGlobal("fetch", (url: string, init?: RequestInit) =>
+    keys && url.endsWith("/provider-keys")
+      ? Promise.resolve(Response.json(savedKeys(...keys)))
+      : fetchMock(url, init),
+  );
   return {
     answer: (body: unknown, status = 200) =>
       fetchMock.mockResolvedValueOnce(Response.json(body, { status })),
@@ -118,6 +134,7 @@ export function conversationWith(...messages: Message[]): Conversation {
     id: "c1",
     agent_id: "a1",
     agent_version: 1,
+    model: "claude-haiku-5-5",
     welcome_message: "Bem-vindo!",
     created_at: "2026-12-23T12:00:00Z",
     messages,

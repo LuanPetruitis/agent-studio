@@ -121,7 +121,7 @@ export function KeyCard({ provider, initial }: Props) {
                 >
                   {new URL(provider.createAt).host}
                 </a>
-                , com um limite de gasto baixo.
+                , com um limite de gasto baixo.{provider.warning && ` ${provider.warning}`}
               </p>
             </div>
             <div className="flex gap-2">

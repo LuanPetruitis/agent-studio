@@ -22,6 +22,7 @@ export type Conversation = {
   id: string;
   agent_id: string;
   agent_version: number;
+  model: string;
   welcome_message: string;
   created_at: string;
   messages: Message[];
@@ -38,7 +39,7 @@ export type ConversationSummary = {
   last_message_at: string;
 };
 
-export type ProviderErrorCode = "not_configured" | "unreachable" | "unavailable" | "rejected";
+export type ProviderErrorCode = "unreachable" | "unavailable" | "rejected";
 
 /** The provider failed and the server saved nothing: the message can be sent again. */
 export class ProviderError extends Error {

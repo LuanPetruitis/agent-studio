@@ -31,6 +31,13 @@ test("offers the three providers and shows only the end of a saved key", async (
   }
 });
 
+test("warns about the free plan of Google before the key is created", async () => {
+  await open();
+
+  expect((await card("Gemini")).getByText(/plano gratuito, o Google usa as conversas/)).toBeTruthy();
+  expect((await card("Claude")).queryByText(/plano gratuito/)).toBeNull();
+});
+
 test("saves a key and forgets what was typed", async () => {
   const { api, openai } = await open();
   api.answer(saved);

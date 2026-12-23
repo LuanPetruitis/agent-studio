@@ -25,7 +25,7 @@ const partial = { ...reply, text: "Olá, tu", outcome: "stopped", cost_usd: null
 
 /** Send "Oi" in a new conversation and wait for the first piece of the answer. */
 async function ask() {
-  const api = mockApi();
+  const api = mockApi({ keys: ["anthropic"] });
   api.answer(conversationWith(), 201);
   const stream = api.stream();
   const view = render(
@@ -48,7 +48,7 @@ async function askAndFinish() {
 }
 
 test("opening the page creates no conversation", () => {
-  const api = mockApi();
+  const api = mockApi({ keys: ["anthropic"] });
   render(<Chat agent={agent} />);
 
   expect(api.calls()).toHaveLength(0);
@@ -82,7 +82,7 @@ test("the second message goes to the same conversation", async () => {
 });
 
 test("Shift+Enter breaks the line, and Enter of an accent does not send", async () => {
-  const api = mockApi();
+  const api = mockApi({ keys: ["anthropic"] });
   render(<Chat agent={agent} />);
 
   await userEvent.type(box(), "a{Shift>}{Enter}{/Shift}b");
@@ -131,7 +131,6 @@ test("when nothing was saved, gives the question back", async () => {
 });
 
 test.each([
-  ["not_configured", /ANTHROPIC_API_KEY/],
   ["unreachable", /internet do servidor/],
   ["unavailable", /sobrecarregado/],
   ["rejected", /chave e o saldo/],
@@ -149,7 +148,7 @@ test.each([
   ["agent_archived", /foi arquivado/],
   ["conversation_busy", /terminando a resposta anterior/],
 ])("explains the conflict %s", async (code, explanation) => {
-  const api = mockApi();
+  const api = mockApi({ keys: ["anthropic"] });
   api.answer(conversationWith(), 201);
   api.answer({ detail: "…", code }, 409);
   render(<Chat agent={agent} />);
@@ -158,6 +157,46 @@ test.each([
 
   expect((await screen.findByRole("alert")).textContent).toMatch(explanation);
   expect(box().value).toBe("Oi");
+});
+
+test.each([
+  ["missing_provider_key", /Falta a sua chave/],
+  ["key_unreadable", /não pode mais ser lida/],
+])("the key problem %s leads to the settings and keeps the question", async (code, explanation) => {
+  const api = mockApi({ keys: [] });
+  api.answer(conversationWith(), 201);
+  api.answer({ detail: "…", code }, 409);
+  render(<Chat agent={agent} />);
+  await screen.findByText(/ainda não cadastrou/);
+
+  await userEvent.type(box(), "Oi{Enter}");
+
+  expect((await screen.findByRole("alert")).textContent).toMatch(explanation);
+  // one explanation at a time
+  expect(screen.queryByText(/ainda não cadastrou/)).toBeNull();
+  const link = screen.getByRole("link", { name: "Abrir Configurações" });
+  expect(link.getAttribute("href")).toBe("/settings");
+  expect(box().value).toBe("Oi");
+});
+
+test("a rejected request leads to the settings, but an overload does not", async () => {
+  const { stream } = await ask();
+  stream.send("error", { code: "rejected", detail: "…" });
+  await screen.findByRole("link", { name: "Abrir Configurações" });
+  cleanup();
+
+  const second = await ask();
+  second.stream.send("error", { code: "unavailable", detail: "…" });
+  await screen.findByRole("alert");
+  expect(screen.queryByRole("link", { name: "Abrir Configurações" })).toBeNull();
+});
+
+test("an old conversation needs the key of its own model", async () => {
+  mockApi({ keys: ["anthropic"] });
+  // the agent uses Claude now, but this conversation started with ChatGPT
+  render(<Chat agent={agent} initial={{ ...conversationWith(), model: "gpt-6-luna" }} />);
+
+  expect(await screen.findByText(/Este modelo é da OpenAI/)).toBeTruthy();
 });
 
 test("a saved answer needs nothing else from the server", async () => {
