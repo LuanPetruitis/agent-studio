@@ -8,16 +8,26 @@ from app.api import agents, health
 from app.api.errors import register_error_handlers
 from app.core.config import get_settings
 from app.core.database import create_engine, create_session_factory
+from app.llm.anthropic_client import AnthropicLLM, create_anthropic_client
+from app.llm.base import UnconfiguredLLM
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     """Create shared resources at startup and release them at shutdown."""
-    engine = create_engine(get_settings())
+    settings = get_settings()
+    engine = create_engine(settings)
     app.state.session_factory = create_session_factory(engine)
+    # one client per process: it keeps connections open and reuses them
+    anthropic = None
+    if settings.anthropic_api_key:
+        anthropic = create_anthropic_client(settings.anthropic_api_key.get_secret_value())
+    app.state.llm = AnthropicLLM(anthropic) if anthropic else UnconfiguredLLM()
     try:
         yield
     finally:
+        if anthropic:
+            await anthropic.close()
         await engine.dispose()
 
 

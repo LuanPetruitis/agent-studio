@@ -1,7 +1,7 @@
 import pytest
 from pydantic import ValidationError
 
-from app.core.config import Settings
+from app.core.config import Settings, get_settings
 
 DATABASE_URL = "postgresql+asyncpg://user:topsecret@localhost:5433/db"
 
@@ -68,3 +68,16 @@ def test_never_shows_the_database_password(monkeypatch: pytest.MonkeyPatch) -> N
     with pytest.raises(ValidationError) as error:
         Settings()
     assert "topsecret" not in str(error.value)
+
+
+@pytest.mark.parametrize("value", ["", "  "])
+def test_empty_api_key_means_not_configured(monkeypatch: pytest.MonkeyPatch, value: str) -> None:
+    monkeypatch.setenv("ANTHROPIC_API_KEY", value)
+
+    assert get_settings().anthropic_api_key is None
+
+
+def test_api_key_is_hidden_when_printed(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "top-secret")
+
+    assert "top-secret" not in repr(get_settings())

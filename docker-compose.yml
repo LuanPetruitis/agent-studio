@@ -48,7 +48,10 @@ services:
     build: ./backend
     image: agent-studio-backend
     restart: unless-stopped
-    environment: *backend-env
+    environment:
+      <<: *backend-env
+      # only the API talks to the LLM; empty means "not configured"
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
     ports:
       - "127.0.0.1:${BACKEND_PORT:-8000}:8000"
     volumes:

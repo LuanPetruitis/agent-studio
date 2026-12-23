@@ -2,7 +2,7 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Annotated, Literal
 
-from pydantic import Field, PostgresDsn, field_validator
+from pydantic import Field, PostgresDsn, SecretStr, field_validator
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
 # backend/app/core/config.py -> parents[3] is the repository root
@@ -29,6 +29,14 @@ class Settings(BaseSettings):
     cors_origins: Annotated[list[str], NoDecode] = ["http://localhost:3000"]
     # required on purpose: there is no safe default for a connection string
     database_url: PostgresDsn = Field(repr=False)
+    # optional: without it everything works except talking to an agent
+    anthropic_api_key: SecretStr | None = None
+
+    @field_validator("anthropic_api_key", mode="after")
+    @classmethod
+    def empty_key_means_no_key(cls, value: SecretStr | None) -> SecretStr | None:
+        """Docker compose passes an empty string when the variable is not in .env."""
+        return value if value and value.get_secret_value().strip() else None
 
     @field_validator("cors_origins", mode="before")
     @classmethod
