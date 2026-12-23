@@ -42,6 +42,7 @@ O que vem agora:
 → RAG, para responder com base em documentos
 → Ferramentas, para o agente consultar APIs
 → Evals, para medir se uma mudança melhorou mesmo
+→ Canais, para o mesmo agente atender fora desta tela: em um site ou no WhatsApp, por exemplo
 
 Uso o Claude Code como tutor e par de programação. Cada etapa vira um capítulo aberto, com o que deu errado também.
 
