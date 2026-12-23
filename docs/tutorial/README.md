@@ -32,3 +32,4 @@ Capítulos de estudo gerados a cada etapa do projeto. Siga na ordem.
 | 1.5 | 06 | [O adaptador da OpenAI](fase-01.5-etapa-06-adaptador-openai.md) | Padrão adapter, Messages × Responses API, cache de prompt e custo, erros no meio do streaming |
 | 1.5 | 07 | [O adaptador do Gemini](fase-01.5-etapa-07-adaptador-gemini.md) | Interactions API, recusa × falha, tokens de raciocínio, documentação × resposta real |
 | 1.5 | 08 | [Provedor e modelo em cada agente](fase-01.5-etapa-08-provedor-e-modelo.md) | BYOK, escolha em tempo de execução, tempo de vida de um segredo, teste de mutação |
+| 1.5 | 09 | [Revisão da fase](fase-01.5-etapa-09-revisao.md) | O caminho de uma chave, esgotamento de conexões, dados em mensagens de erro, roteiro de entrevista |

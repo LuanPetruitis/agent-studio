@@ -277,7 +277,7 @@ O layout vem depois das versões para redesenhar de uma vez todas as telas da fa
 | 06 | Adaptador da OpenAI | ✅ |
 | 07 | Adaptador do Gemini | ✅ |
 | 08 | Escolha de provedor e modelo no agente | ✅ |
-| 09 | Fechamento: revisão e post | ⏳ |
+| 09 | Fechamento: revisão e post | ✅ |
 
 ---
 
