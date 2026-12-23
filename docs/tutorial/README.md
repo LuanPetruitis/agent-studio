@@ -21,3 +21,4 @@ Capítulos de estudo gerados a cada etapa do projeto. Siga na ordem.
 | 1 | 06 | [Telas de agentes](fase-01-etapa-06-telas-de-agentes.md) | Formulários, erros por campo, conflito de edição, acessibilidade, `cacheComponents` |
 | 1 | 07 | [Playground](fase-01-etapa-07-playground.md) | Ler streaming com `fetch`, parar e recuperar respostas, custo na tela, telas escondidas |
 | 1 | 08 | [Versões na interface](fase-01-etapa-08-versoes-na-interface.md) | Histórico, diff palavra por palavra, restaurar como `git revert`, teste por propriedade |
+| 1 | 09 | [Layout moderno](fase-01-etapa-09-layout-moderno.md) | Tokens de design, tema sem piscar, Markdown de um modelo com segurança |
