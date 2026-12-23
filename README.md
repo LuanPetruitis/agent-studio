@@ -18,8 +18,8 @@ sobe documentos, cadastra APIs, testa no playground e acompanha métricas.
 |---|---|---|
 | 0 | Base (monorepo, Docker, FastAPI, Next.js, CI) | ✅ concluída |
 | 1 | Agente simples (chat com streaming, versões, histórico de conversas) | ✅ concluída |
-| 1.5 | Usuários, provedores (Claude, ChatGPT, Gemini) e chaves próprias | 🚧 em andamento |
-| 2 | RAG (documentos, busca híbrida, citações) | ⏳ |
+| 1.5 | Usuários, provedores (Claude, ChatGPT, Gemini) e chaves próprias | ✅ concluída |
+| 2 | RAG (documentos, OCR, busca híbrida, citações) | ✅ concluída |
 | 3 | Ferramentas (tool use) | ⏳ |
 | 4 | Evals (suíte de testes, LLM-as-judge) | ⏳ |
 | 5 | Segurança (prompt injection, SSRF, isolamento) | ⏳ |
@@ -33,8 +33,11 @@ sobe documentos, cadastra APIs, testa no playground e acompanha métricas.
 - **Custo à vista:** modelo, tempo, tokens e preço de cada resposta.
 - **Versões:** compare o que mudou, palavra por palavra, e restaure uma antiga.
 - **Conversas:** reabra e continue qualquer conversa anterior.
-
 - **Contas:** cada pessoa entra com e-mail e senha e só vê o que é seu.
+- **Provedores:** Claude, ChatGPT ou Gemini, com a chave de cada pessoa, guardada criptografada.
+- **Documentos:** envie PDF, DOCX, TXT, MD ou fotos (JPG e PNG). O agente responde com base neles e mostra de onde tirou
+  cada informação. A leitura, inclusive de páginas escaneadas, e a busca rodam no seu computador. Os trechos encontrados
+  vão para o provedor junto com a pergunta.
 
 Ainda faltam limite de tentativas de login e recuperação de senha: use só na sua máquina.
 
@@ -44,7 +47,9 @@ Ainda faltam limite de tentativas de login e recuperação de senha: use só na 
 |---|---|
 | Frontend | Next.js, TypeScript, Tailwind, shadcn/ui |
 | Backend | Python 3.12, FastAPI, SQLAlchemy, Pydantic |
-| LLM | Claude (Anthropic SDK) |
+| LLM | Claude, ChatGPT e Gemini, com os SDKs oficiais |
+| Embeddings | BGE-M3, local |
+| OCR | RapidOCR, local |
 | Banco | Postgres + pgvector |
 | Fila | O próprio Postgres, com um worker separado |
 | Infra local | Docker Compose |
