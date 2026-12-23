@@ -85,7 +85,8 @@ rode `make up` de novo. Sem ela, o resto funciona.
 - Banco: `localhost:5433`
 
 Os arquivos em `backend/app` e `frontend/src` recarregam sozinhos ao serem editados. O comando cria
-o `.env` a partir do `.env.example` na primeira vez. Rode `make` para ver todos os atalhos.
+o `.env` a partir do `.env.example` na primeira vez e gera nele a `VAULT_KEYS`, que criptografa as
+chaves salvas pelos usuários: guarde uma cópia dela. Rode `make` para ver todos os atalhos.
 
 ### Verificações
 

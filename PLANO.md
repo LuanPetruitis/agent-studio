@@ -132,7 +132,7 @@ explicar numa entrevista. Frameworks (LangChain, LlamaIndex) e serviços gerenci
 ```
 workspace(id, nome, criado_em)
 user(id, workspace_id, email, ...)
-provider_key(id, user_id, provedor, valor_criptografado, ultimos_4, criado_em)
+provider_key(workspace_id, provedor, valor_criptografado, ultimos_4, salvo_em)
                                                 -- nunca sai do backend
 
 agent(id, workspace_id, nome, slug, publicado, versao_atual_id)
@@ -272,7 +272,7 @@ O layout vem depois das versões para redesenhar de uma vez todas as telas da fa
 | 01 | Contas e sessões, no backend | ✅ |
 | 02 | Isolamento: cada usuário só vê o que é seu | ✅ |
 | 03 | Telas de entrar, criar conta e sair | ✅ |
-| 04 | Cofre: chaves criptografadas no banco | ⏳ |
+| 04 | Cofre: chaves criptografadas no banco | ✅ |
 | 05 | Configurações: cadastrar, testar e remover chaves | ⏳ |
 | 06 | Adaptador da OpenAI | ⏳ |
 | 07 | Adaptador do Gemini | ⏳ |
