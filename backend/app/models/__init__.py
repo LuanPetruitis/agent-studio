@@ -4,9 +4,10 @@ from app.models.agent import Agent, AgentVersion
 from app.models.base import Base
 from app.models.conversation import Conversation, Message
 from app.models.user import User, UserSession
-from app.models.workspace import Workspace
+from app.models.workspace import DEFAULT_WORKSPACE_ID, Workspace
 
 __all__ = [
+    "DEFAULT_WORKSPACE_ID",
     "Agent",
     "AgentVersion",
     "Base",

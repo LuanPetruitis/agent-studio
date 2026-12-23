@@ -6,6 +6,9 @@ from sqlalchemy.orm import Mapped, mapped_column
 
 from app.models.base import Base
 
+# Created by migration 0003, before login existed. The first account inherits it.
+DEFAULT_WORKSPACE_ID = UUID("00000000-0000-0000-0000-000000000001")
+
 
 class Workspace(Base):
     """Owner of everything else. Isolation between customers starts here."""

@@ -10,6 +10,8 @@ from sqlalchemy import make_url, text
 from sqlalchemy.ext.asyncio import create_async_engine
 
 from app.core.config import get_settings
+from app.core.workspace import get_workspace_id
+from app.models import DEFAULT_WORKSPACE_ID
 
 BACKEND_DIR = Path(__file__).resolve().parents[2]
 
@@ -58,3 +60,9 @@ async def running_app(app: FastAPI, alembic_config: Config) -> AsyncIterator[Fas
     """Run the app lifespan, so it opens a real connection pool on the test database."""
     async with app.router.lifespan_context(app):
         yield app
+
+
+@pytest.fixture
+def in_default_workspace(app: FastAPI) -> None:
+    """Skip the login, for tests about other rules. test_isolation.py uses real accounts."""
+    app.dependency_overrides[get_workspace_id] = lambda: DEFAULT_WORKSPACE_ID

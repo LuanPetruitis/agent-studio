@@ -13,7 +13,7 @@ from httpx import AsyncClient
 from sqlalchemy import func, text, update
 from sqlalchemy.exc import IntegrityError
 
-from app.core.workspace import DEFAULT_WORKSPACE_ID, get_workspace_id
+from app.core.workspace import get_workspace_id
 from app.llm.base import (
     LLMEvent,
     LLMRejectedError,
@@ -24,13 +24,13 @@ from app.llm.base import (
     TextDelta,
     get_llm,
 )
-from app.models import Conversation
+from app.models import DEFAULT_WORKSPACE_ID, Conversation
 from app.services import conversations as service
 from tests.helpers import FakeLLM, create_agent, parse_events
 
 pytestmark = [
     pytest.mark.integration,
-    pytest.mark.usefixtures("migrated_database", "running_app"),
+    pytest.mark.usefixtures("migrated_database", "running_app", "in_default_workspace"),
 ]
 
 

@@ -10,8 +10,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.passwords import hash_password, needs_new_hash, verify_password
-from app.core.workspace import DEFAULT_WORKSPACE_ID
-from app.models import User, UserSession, Workspace
+from app.models import DEFAULT_WORKSPACE_ID, User, UserSession, Workspace
 
 SESSION_LIFETIME = timedelta(days=30)
 

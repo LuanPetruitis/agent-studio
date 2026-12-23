@@ -9,13 +9,13 @@ from fastapi import FastAPI
 from httpx import AsyncClient
 from sqlalchemy import select
 
-from app.core.workspace import DEFAULT_WORKSPACE_ID, get_workspace_id
-from app.models import Workspace
+from app.core.workspace import get_workspace_id
+from app.models import DEFAULT_WORKSPACE_ID, Workspace
 from tests.helpers import create_agent
 
 pytestmark = [
     pytest.mark.integration,
-    pytest.mark.usefixtures("migrated_database", "running_app"),
+    pytest.mark.usefixtures("migrated_database", "running_app", "in_default_workspace"),
 ]
 
 
@@ -160,7 +160,7 @@ async def test_another_workspace_cannot_reach_the_agent(
     assert response.status_code == 404
     assert (await client.get("/agents")).json() == []
 
-    app.dependency_overrides.clear()
+    app.dependency_overrides[get_workspace_id] = lambda: DEFAULT_WORKSPACE_ID
     assert (await client.get(f"/agents/{agent['id']}")).json() == agent
 
 

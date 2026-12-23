@@ -9,7 +9,7 @@ from httpx import AsyncClient, Response
 from sqlalchemy import text
 
 from app.core.config import get_settings
-from app.core.workspace import DEFAULT_WORKSPACE_ID
+from app.models import DEFAULT_WORKSPACE_ID
 
 pytestmark = [
     pytest.mark.integration,
