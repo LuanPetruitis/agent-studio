@@ -21,6 +21,7 @@ from app.llm.base import (
     LLMResponse,
     LLMStarted,
     LLMUnavailableError,
+    LLMUnreachableError,
     Outcome,
     TextDelta,
 )
@@ -50,6 +51,16 @@ def to_param(message: ChatMessage) -> BetaMessageParam:
     if message.role == "user":
         return {"role": "user", "content": message.text}
     return {"role": "assistant", "content": message.text}
+
+
+def describe_causes(error: BaseException) -> str:
+    """List the chain of errors: the SDK says only "Connection error", the reason is below it."""
+    causes: list[str] = []
+    current: BaseException | None = error
+    while current is not None and len(causes) < 6:
+        causes.append(f"{type(current).__name__}({current})")
+        current = current.__cause__ or current.__context__
+    return " <- ".join(causes)
 
 
 def total_cost(model: str, usage: BetaUsage) -> Decimal | None:
@@ -114,8 +125,8 @@ class AnthropicLLM:
             raise LLMUnavailableError from exc
         except APIConnectionError as exc:
             # Also covers a connection that drops in the middle of the response
-            logger.warning("LLM connection failed: %s", type(exc).__name__)
-            raise LLMUnavailableError from exc
+            logger.warning("LLM connection failed: %s", describe_causes(exc))
+            raise LLMUnreachableError from exc
 
         if message.stop_reason is None:
             # The connection was closed politely, but before the end of the answer

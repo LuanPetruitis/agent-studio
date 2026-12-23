@@ -133,12 +133,17 @@ test("when nothing was saved, gives the question back", async () => {
   expect(screen.queryByText("Olá,")).toBeNull();
 });
 
-test("a failure of the provider is explained and can be tried again", async () => {
+test.each([
+  ["not_configured", /ANTHROPIC_API_KEY/],
+  ["unreachable", /internet do servidor/],
+  ["unavailable", /sobrecarregado/],
+  ["rejected", /chave e o saldo/],
+])("the failure %s is explained and can be tried again", async (code, explanation) => {
   const { api, stream } = await ask();
 
-  stream.send("error", { code: "unavailable", detail: "…" });
+  stream.send("error", { code, detail: "…" });
 
-  expect((await screen.findByRole("alert")).textContent).toMatch(/sobrecarregado/);
+  expect((await screen.findByRole("alert")).textContent).toMatch(explanation);
   expect(box().value).toBe("Oi");
   expect(api.calls()).toHaveLength(2); // nothing was saved, so there is nothing to look for
 });

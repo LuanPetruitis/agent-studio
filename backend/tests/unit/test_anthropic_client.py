@@ -19,6 +19,7 @@ from app.llm.base import (
     LLMResponse,
     LLMStarted,
     LLMUnavailableError,
+    LLMUnreachableError,
     TextDelta,
 )
 
@@ -207,12 +208,14 @@ async def test_error_in_the_middle_of_the_answer() -> None:
         await read_answer(build_llm(lambda _: stream_response(body)))
 
 
-async def test_network_failure() -> None:
+async def test_network_failure(caplog: pytest.LogCaptureFixture) -> None:
     def handler(_: httpx2.Request) -> httpx2.Response:
         raise httpx2.ConnectError("no network")
 
-    with pytest.raises(LLMUnavailableError):
+    with pytest.raises(LLMUnreachableError):
         await read_answer(build_llm(handler))
+
+    assert "ConnectError(no network)" in caplog.text  # the reason, not only "Connection error"
 
 
 async def test_connection_dropped_in_the_middle_of_the_answer() -> None:
@@ -224,7 +227,7 @@ async def test_connection_dropped_in_the_middle_of_the_answer() -> None:
     def handler(_: httpx2.Request) -> httpx2.Response:
         return httpx2.Response(200, headers={"content-type": "text/event-stream"}, stream=Dropped())
 
-    with pytest.raises(LLMUnavailableError):
+    with pytest.raises(LLMUnreachableError):
         await read_answer(build_llm(handler))
 
 

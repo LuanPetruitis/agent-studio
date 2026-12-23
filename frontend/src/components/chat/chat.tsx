@@ -28,6 +28,8 @@ import {
 
 const PROVIDER_ERRORS: Record<ProviderErrorCode, string> = {
   not_configured: "Falta configurar a chave do provedor de IA (ANTHROPIC_API_KEY).",
+  unreachable:
+    "Não foi possível falar com o provedor de IA. Verifique a internet do servidor e tente de novo.",
   unavailable: "O provedor de IA está sobrecarregado. Tente de novo em instantes.",
   rejected: "O provedor de IA recusou o pedido. Verifique a chave e o saldo da conta.",
 };

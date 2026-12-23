@@ -27,7 +27,7 @@ export type Conversation = {
   messages: Message[];
 };
 
-export type ProviderErrorCode = "not_configured" | "unavailable" | "rejected";
+export type ProviderErrorCode = "not_configured" | "unreachable" | "unavailable" | "rejected";
 
 /** The provider failed and the server saved nothing: the message can be sent again. */
 export class ProviderError extends Error {

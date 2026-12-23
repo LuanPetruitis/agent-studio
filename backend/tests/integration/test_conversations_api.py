@@ -20,6 +20,7 @@ from app.llm.base import (
     LLMRequest,
     LLMResponse,
     LLMUnavailableError,
+    LLMUnreachableError,
     TextDelta,
     get_llm,
 )
@@ -293,7 +294,12 @@ async def test_simultaneous_messages_call_the_model_once(app: FastAPI, client: A
 
 
 @pytest.mark.parametrize(
-    ("error", "code"), [(LLMUnavailableError(), "unavailable"), (LLMRejectedError(), "rejected")]
+    ("error", "code"),
+    [
+        (LLMUnreachableError(), "unreachable"),
+        (LLMUnavailableError(), "unavailable"),
+        (LLMRejectedError(), "rejected"),
+    ],
 )
 async def test_after_a_failure_nothing_is_saved_and_the_user_can_try_again(
     client: AsyncClient, llm: FakeLLM, error: Exception, code: str

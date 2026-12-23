@@ -3,7 +3,7 @@
 from fastapi import FastAPI, Request, status
 from fastapi.responses import JSONResponse
 
-from app.llm.base import LLMError, LLMNotConfiguredError, LLMUnavailableError
+from app.llm.base import LLMError, LLMNotConfiguredError, LLMUnavailableError, LLMUnreachableError
 from app.schemas.conversation import ErrorEvent
 from app.services.agents import AgentNotFoundError, VersionConflictError
 from app.services.conversations import (
@@ -55,6 +55,12 @@ def to_error_event(error: LLMError) -> ErrorEvent:
             return ErrorEvent(
                 code="not_configured",
                 detail="The AI provider is not configured (ANTHROPIC_API_KEY).",
+            )
+        # before LLMUnavailableError, which is its base class
+        case LLMUnreachableError():
+            return ErrorEvent(
+                code="unreachable",
+                detail="Could not reach the AI provider. Check the server's internet connection.",
             )
         case LLMUnavailableError():
             return ErrorEvent(

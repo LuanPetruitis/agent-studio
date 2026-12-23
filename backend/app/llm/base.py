@@ -76,7 +76,11 @@ class LLMNotConfiguredError(LLMError):
 
 
 class LLMUnavailableError(LLMError):
-    """Temporary: overload, rate limit or network. Trying again later can work."""
+    """Temporary: overload or rate limit. Trying again later can work."""
+
+
+class LLMUnreachableError(LLMUnavailableError):
+    """The network failed, on our side or on the way. The provider may be fine."""
 
 
 class LLMRejectedError(LLMError):

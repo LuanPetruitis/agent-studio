@@ -41,7 +41,7 @@ class TextEvent(BaseModel):
 
 class ErrorEvent(BaseModel):
     # The screen chooses its own words from the code; detail is for whoever reads the API
-    code: Literal["not_configured", "unavailable", "rejected"]
+    code: Literal["not_configured", "unreachable", "unavailable", "rejected"]
     detail: str
 
 
