@@ -30,3 +30,4 @@ Capítulos de estudo gerados a cada etapa do projeto. Siga na ordem.
 | 1.5 | 04 | [O cofre de chaves](fase-01.5-etapa-04-cofre.md) | Hash × criptografia, AES-GCM, dados associados, troca da chave-mestra |
 | 1.5 | 05 | [Configurações: as chaves de cada um](fase-01.5-etapa-05-configuracoes.md) | Validar com serviço externo, erros que vazam segredos, `PUT` × `POST`, conexões do banco |
 | 1.5 | 06 | [O adaptador da OpenAI](fase-01.5-etapa-06-adaptador-openai.md) | Padrão adapter, Messages × Responses API, cache de prompt e custo, erros no meio do streaming |
+| 1.5 | 07 | [O adaptador do Gemini](fase-01.5-etapa-07-adaptador-gemini.md) | Interactions API, recusa × falha, tokens de raciocínio, documentação × resposta real |
