@@ -392,6 +392,29 @@ async def test_a_stopped_answer_may_not_know_its_input_tokens(
     await asyncio.to_thread(command.upgrade, alembic_config, "head")
 
 
+async def test_a_blocked_message_may_not_count_any_token(
+    client: AsyncClient, llm: FakeLLM, alembic_config: Config
+) -> None:
+    llm.result = LLMResponse(
+        text="",
+        outcome="refused",
+        model="gemini-helium",
+        input_tokens=None,
+        output_tokens=None,
+        cost_usd=None,
+    )
+    url = await start(client)
+
+    answer = await ask(client, url, "Something forbidden")
+
+    assert answer["outcome"] == "refused"
+    assert answer["input_tokens"] is answer["output_tokens"] is None  # unknown, not zero
+
+    # going back one migration must work with this row in the table
+    await asyncio.to_thread(command.downgrade, alembic_config, "0008")
+    await asyncio.to_thread(command.upgrade, alembic_config, "head")
+
+
 async def test_leaving_before_the_model_starts_only_frees_the_conversation(
     app: FastAPI, server: AsyncClient, llm: FakeLLM
 ) -> None:

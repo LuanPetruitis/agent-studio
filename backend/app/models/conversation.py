@@ -58,16 +58,17 @@ class Message(Base):
             "num_nulls(outcome, model, latency_ms) = CASE role WHEN 'assistant' THEN 0 ELSE 3 END",
             name="metrics_match_role",
         ),
-        # Some providers report it at the start, others only at the end: a stopped answer may
-        # not have it
+        # Some providers report it at the start, others only at the end, and some do not count a
+        # blocked message: these answers may not have it
         CheckConstraint(
-            "CASE role WHEN 'assistant' THEN input_tokens IS NOT NULL OR outcome = 'stopped' "
-            "ELSE input_tokens IS NULL END",
+            "CASE role WHEN 'assistant' THEN input_tokens IS NOT NULL "
+            "OR outcome IN ('stopped', 'refused') ELSE input_tokens IS NULL END",
             name="input_tokens_known",
         ),
         # Every provider reports it only at the end, so a stopped answer never has it
         CheckConstraint(
-            "(output_tokens IS NULL) = (role = 'user' OR outcome = 'stopped')",
+            "CASE WHEN outcome = 'refused' THEN true "
+            "ELSE (output_tokens IS NULL) = (role = 'user' OR outcome = 'stopped') END",
             name="output_tokens_known",
         ),
     )

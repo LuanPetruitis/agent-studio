@@ -50,8 +50,9 @@ class LLMResponse:
     outcome: Outcome
     # May differ from the requested one, when another model answered after a refusal
     model: str
-    input_tokens: int
-    output_tokens: int
+    # None only in a refusal: some providers block the message without counting anything
+    input_tokens: int | None
+    output_tokens: int | None
     # Every attempt, in dollars. None when the price of some model is unknown.
     cost_usd: Decimal | None
 
