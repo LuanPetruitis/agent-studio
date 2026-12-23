@@ -26,7 +26,10 @@ algoritmo sem biblioteca.
 | a busca acerta com precisão | o vetor fica genérico |
 | pode perder o contexto | traz a regra junto com a exceção |
 
-Não existe número certo. Começamos com 1.600 caracteres, cerca de 400 tokens. A Etapa 07 vai medir e comparar.
+Não existe número certo. Começamos com 1.600 caracteres, de 300 a 600 tokens.
+
+> **Atualização (Etapa 07):** medimos quatro tamanhos e mudamos para 800, com até 100 de repetição
+> ([ADR 012](../decisoes/012-trechos-de-800-caracteres.md)). O resto deste capítulo mostra os números da época.
 
 O plano falava em 500 a 800 tokens. Reduzimos porque um dos modelos candidatos lê só 512.
 

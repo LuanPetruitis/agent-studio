@@ -169,16 +169,15 @@ agentes/clientes). Avaliar Row Level Security no Postgres.
 ### 5.1 Ingestão de documento (RAG)
 1. Upload → salva arquivo → cria `document(status=pendente)` → enfileira.
 2. Worker extrai texto (preservando títulos e páginas).
-3. **Chunking**: por estrutura (títulos/parágrafos), ~400 tokens (há modelos
-   de embeddings que leem só 512), sobreposição ~10–15%.
-   Comparar estratégias nos evals (fixo × recursivo × semântico).
-4. Gera embeddings e `tsvector`; grava `chunk`.
+3. **Chunking**: por estrutura (títulos/parágrafos), até 800 caracteres, com
+   sobreposição de até 100 ([ADR 012](docs/decisoes/012-trechos-de-800-caracteres.md)).
+4. Gera embeddings e palavras; grava `chunk`.
 5. `status=pronto`; UI mostra os trechos.
 
 ### 5.2 Resposta a uma mensagem
 1. Carrega versão do agente + últimas N mensagens.
-2. **Retrieval**: reescreve a pergunta (opcional) → busca vetorial + full-text filtrada por
-   `agent_id` → fusão (Reciprocal Rank Fusion) → rerank (opcional) → top-k.
+2. **Retrieval**: reescreve a pergunta (opcional) → busca por significado e por palavras,
+   filtrada por `agent_id` ([ADR 011](docs/decisoes/011-busca-hibrida.md)) → rerank (opcional) → top-k.
 3. Monta o contexto: system prompt (estável, **com cache**) + trechos como blocos de
    documento (com **citações** em um formato nosso, igual nos três provedores) + histórico + pergunta.
 4. Chama o modelo com as ferramentas do agente (streaming).
@@ -291,7 +290,7 @@ O layout vem depois das versões para redesenhar de uma vez todas as telas da fa
 | 04 | Embeddings, com um teste em português para escolher o modelo | ✅ |
 | 05 | Processamento em segundo plano, com status | ✅ |
 | 06 | Busca híbrida: por significado e por palavra | ✅ |
-| 07 | Medição da busca com perguntas de resposta conhecida | ⏳ |
+| 07 | Medição da busca com perguntas de resposta conhecida | ✅ |
 | 08 | Resposta com base nos trechos, com citações | ⏳ |
 | 09 | Telas: base de conhecimento e citações clicáveis | ⏳ |
 | 10 | OCR: ler PDFs escaneados e fotos de documentos (JPG e PNG) | ⏳ |

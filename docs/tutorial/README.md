@@ -39,3 +39,4 @@ Capítulos de estudo gerados a cada etapa do projeto. Siga na ordem.
 | 2 | 04 | [Embeddings](fase-02-etapa-04-embeddings.md) | Vetor de significado, escolha de modelo com medição, quantização, telemetria escondida |
 | 2 | 05 | [Processamento em segundo plano](fase-02-etapa-05-segundo-plano.md) | Fila no Postgres, `SKIP LOCKED`, reserva com prazo, novas tentativas |
 | 2 | 06 | [Busca híbrida](fase-02-etapa-06-busca-hibrida.md) | Busca por palavras em português, IDF, por que o RRF piorou, busca exata sem índice |
+| 2 | 07 | [Medição da busca](fase-02-etapa-07-medicao-da-busca.md) | Conjunto de avaliação, recall e MRR, margem de erro, tamanho dos trechos |
