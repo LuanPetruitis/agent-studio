@@ -71,7 +71,23 @@ Tudo que for construído vira material de estudo, em **português (pt-BR)**.
 - Branch principal: `main`. Remote: `git@github.com:LuanPetruitis/agent-studio.git`.
 - Só fazer push quando o Luan pedir ou aprovar.
 
-## 5. Convenções gerais
+## 5. Verificação final (obrigatória)
+
+Ao terminar **qualquer** ajuste, por menor que seja, e antes de dizer que está pronto:
+
+1. Rodar **todos** os testes e verificações, não só os da parte alterada: `make check` (lint, formato,
+   tipos, testes do backend e do frontend, e build).
+2. Garantir que o sistema está **rodando**: `docker compose ps` saudável, `/health` com `ok` e a página
+   respondendo. Mudou dependência ou migration? Reconstruir com `make up`.
+3. Usar de verdade o que mudou (navegador ou API), com dados de teste que depois são removidos. Nunca
+   alterar os dados do Luan.
+4. Se algo falhar, corrigir e **repetir tudo**. Não entregar com teste falhando, ignorado ou "que passa às
+   vezes".
+5. Dizer no final o resultado real: quantos testes passaram e o que não foi possível verificar.
+
+Depois de um push, conferir se o CI passou.
+
+## 6. Convenções gerais
 
 - Código, nomes de variáveis, comentários no código e commits: **inglês**.
 - Documentação de estudo (tutorial, posts, plano): **português**.
