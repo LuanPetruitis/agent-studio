@@ -169,7 +169,8 @@ agentes/clientes). Avaliar Row Level Security no Postgres.
 ### 5.1 Ingestão de documento (RAG)
 1. Upload → salva arquivo → cria `document(status=pendente)` → enfileira.
 2. Worker extrai texto (preservando títulos e páginas).
-3. **Chunking**: por estrutura (títulos/parágrafos), ~500–800 tokens, sobreposição ~10–15%.
+3. **Chunking**: por estrutura (títulos/parágrafos), ~400 tokens (há modelos
+   de embeddings que leem só 512), sobreposição ~10–15%.
    Comparar estratégias nos evals (fixo × recursivo × semântico).
 4. Gera embeddings e `tsvector`; grava `chunk`.
 5. `status=pronto`; UI mostra os trechos.
@@ -286,7 +287,7 @@ O layout vem depois das versões para redesenhar de uma vez todas as telas da fa
 |---|---|---|
 | 01 | Envio de documentos: tabela, API e limites | ✅ |
 | 02 | Extração de texto de PDF, DOCX, TXT e MD | ✅ |
-| 03 | Divisão em trechos (*chunking*) | ⏳ |
+| 03 | Divisão em trechos (*chunking*) | ✅ |
 | 04 | Embeddings, com um teste em português para escolher o modelo | ⏳ |
 | 05 | Processamento em segundo plano, com status | ⏳ |
 | 06 | Busca híbrida: por significado e por palavra | ⏳ |
