@@ -1,8 +1,8 @@
 # 03 — Demonstração do Agent Studio
 
 - **Fase:** 1 (agente simples)
-- **Status:** aguardando aprovação do Luan
-- **Data sugerida:** terça-feira, 29/12/2026, às 9h
+- **Status:** agendado no LinkedIn, aprovado pelo Luan
+- **Data:** quarta-feira, 30/12/2026, às 9h
 - **Vídeo:** `docs/linkedin/midia/03-demonstracao.mp4` (64 s, 1920×1080, sem som, com legendas; fica só no
   computador, fora do git)
 
@@ -77,9 +77,9 @@ Criando um agente de IA sem escrever código
 As respostas são reais, do Claude Haiku 5.5. A pousada e os outros agentes são fictícios, em um banco
 separado: nenhum dado do Luan aparece.
 
-## Antes de agendar
+## Checklist
 
-- [ ] Vídeo aprovado
-- [ ] Texto aprovado
-- [ ] Data e hora aprovadas
-- [ ] Commits no GitHub, para o link mostrar a versão do vídeo
+- [x] Vídeo, texto, data e hora aprovados
+- [x] Commits no GitHub, para o link mostrar a versão do vídeo
+- [x] Post agendado
+- [ ] Depois que o post sair: publicar o primeiro comentário, com o link
