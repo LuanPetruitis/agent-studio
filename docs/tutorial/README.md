@@ -17,3 +17,4 @@ Capítulos de estudo gerados a cada etapa do projeto. Siga na ordem.
 | 1 | 02 | [API de agentes](fase-01-etapa-02-api-de-agentes.md) | REST, camadas, validação, atualização perdida, travas, isolamento |
 | 1 | 03 | [Primeira chamada ao Claude](fase-01-etapa-03-primeira-chamada-ao-claude.md) | Messages API, system prompt, tokens, `stop_reason`, erros, LLM falso nos testes |
 | 1 | 04 | [Conversas com memória](fase-01-etapa-04-conversas-com-memoria.md) | Histórico, janela de contexto, custo por mensagem, concorrência |
+| 1 | 05 | [Streaming no backend](fase-01-etapa-05-streaming-no-backend.md) | SSE, tempo até o primeiro texto, erros no meio da resposta, cancelamento |

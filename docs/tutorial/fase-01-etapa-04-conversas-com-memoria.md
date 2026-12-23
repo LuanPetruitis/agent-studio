@@ -1,5 +1,8 @@
 # Fase 1 · Etapa 04 — Conversas com memória
 
+> Na Etapa 05, `POST /conversations/{id}/messages` passou a transmitir a resposta aos poucos. Para rodar
+> o código como descrito aqui, use o commit `3451f32`.
+
 ## 1. Objetivo
 
 Fazer o agente lembrar do que foi dito e registrar quanto cada resposta custou e demorou.
