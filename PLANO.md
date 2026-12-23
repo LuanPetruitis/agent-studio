@@ -260,7 +260,7 @@ Cada fase termina com algo demonstrável **e um post no LinkedIn**.
 | 07 | Playground | ✅ |
 | 08 | Versões na interface: histórico, comparação e restauração | ✅ |
 | 09 | **Layout moderno**: identidade visual, navegação, tema claro e escuro, chat com texto formatado | ✅ |
-| 10 | **Página de conversas**: reabrir e continuar conversas antigas com cada agente | ⏳ |
+| 10 | **Página de conversas**: reabrir e continuar conversas antigas com cada agente | ✅ |
 | 11 | Fechamento: revisão e post | ⏳ |
 
 O layout vem depois das versões para redesenhar de uma vez todas as telas da fase.
