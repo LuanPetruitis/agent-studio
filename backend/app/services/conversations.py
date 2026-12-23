@@ -3,6 +3,7 @@
 import time
 from collections.abc import AsyncGenerator, AsyncIterator
 from contextlib import asynccontextmanager
+from dataclasses import asdict
 from datetime import datetime, timedelta
 from uuid import UUID, uuid4
 
@@ -27,8 +28,16 @@ from app.models.provider_key import Provider
 from app.schemas.agent import AgentConfig
 from app.schemas.conversation import ConversationSummary
 from app.services.agents import get_agent
+from app.services.embeddings import Embedder
 from app.services.prompt import build_system_prompt
 from app.services.provider_keys import KeyNotFoundError, read_key
+from app.services.sources import (
+    Source,
+    build_question,
+    check_citations,
+    find_sources,
+    remove_citations,
+)
 
 # Older messages stay in the database but are not sent, so the cost per message stops growing.
 # Must be even: messages are saved in pairs and the first one sent must be from the user.
@@ -148,9 +157,10 @@ def build_history(messages: list[Message]) -> list[ChatMessage]:
     """
     history = []
     for question, answer in zip(messages[::2], messages[1::2], strict=True):
-        if answer.text.strip():
+        text = remove_citations(answer.text) if answer.sources else answer.text
+        if text.strip():
             history.append(ChatMessage(role="user", text=question.text))
-            history.append(ChatMessage(role="assistant", text=answer.text))
+            history.append(ChatMessage(role="assistant", text=text))
     return history
 
 
@@ -211,20 +221,22 @@ class Answer:
         self._claimed_at = claimed_at
         self._question = question
         self._stream: AsyncGenerator[LLMEvent] | None = None
-        self._start = 0.0
+        # From here, because the person also waits for the search
+        self._start = time.perf_counter()
+        self._sources: list[Source] = []
         self._started: LLMStarted | None = None
         self._text = ""
         self._first_text_ms: int | None = None
         self._failed = False
         self._closed = False
 
-    def start(self, llm: LLMClient, request: LLMRequest) -> None:
+    def start(self, llm: LLMClient, request: LLMRequest, sources: list[Source]) -> None:
+        self._sources = sources
         self._stream = llm.stream(request)
 
     async def events(self) -> AsyncGenerator[TextDelta | Message]:
         """Yield each piece of text and, at the end, the saved message."""
         assert self._stream is not None
-        self._start = time.perf_counter()
         try:
             async for event in self._stream:
                 match event:
@@ -275,6 +287,10 @@ class Answer:
             answer.outcome = result.outcome
             answer.output_tokens = result.output_tokens
             answer.cost_usd = result.cost_usd
+        answer.text, cited = check_citations(
+            answer.text, self._sources, finished=answer.outcome == "complete"
+        )
+        answer.sources = [{**asdict(s), "document_id": str(s.document_id)} for s in cited]
         question = Message(
             id=uuid4(),
             conversation_id=self._conversation_id,
@@ -297,6 +313,7 @@ async def open_answer(
     session: AsyncSession,
     vault: Vault,
     connect: Connector,
+    embedder: Embedder,
     workspace_id: UUID,
     conversation_id: UUID,
     text: str,
@@ -318,6 +335,15 @@ async def open_answer(
         try:
             # Only after the claim: before it, another answer could still be on its way
             saved = await list_messages(session, conversation_id, last=HISTORY_LIMIT)
+            history = build_history(saved)
+            sources = await find_sources(
+                session,
+                embedder,
+                workspace_id,
+                agent.id,
+                text,
+                history[-2].text if history else None,
+            )
             # Give the connection back before the slow part: the answer may take a minute, and a
             # few simultaneous chats would leave the whole API without database connections
             await session.close()
@@ -325,11 +351,15 @@ async def open_answer(
                 llm,
                 LLMRequest(
                     model=config.model,
-                    system=build_system_prompt(agent.name, config),
-                    messages=[*build_history(saved), ChatMessage(role="user", text=text)],
+                    system=build_system_prompt(agent.name, config, has_documents=bool(sources)),
+                    messages=[
+                        *history,
+                        ChatMessage(role="user", text=build_question(text, sources)),
+                    ],
                     effort=config.effort,
                     max_tokens=config.max_tokens,
                 ),
+                sources,
             )
             yield answer
         finally:

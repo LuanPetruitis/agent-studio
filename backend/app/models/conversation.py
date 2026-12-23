@@ -1,5 +1,6 @@
 from datetime import datetime
 from decimal import Decimal
+from typing import Any
 from uuid import UUID, uuid4
 
 from sqlalchemy import (
@@ -13,6 +14,7 @@ from sqlalchemy import (
     UniqueConstraint,
     func,
 )
+from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.models.base import Base
@@ -71,6 +73,7 @@ class Message(Base):
             "ELSE (output_tokens IS NULL) = (role = 'user' OR outcome = 'stopped') END",
             name="output_tokens_known",
         ),
+        CheckConstraint("role = 'assistant' OR sources = '[]'", name="sources_only_from_agent"),
     )
 
     id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid4)
@@ -88,4 +91,6 @@ class Message(Base):
     latency_ms: Mapped[int | None]
     # How long the user waited to see something. NULL when no text arrived.
     first_text_ms: Mapped[int | None]
+    # A copy of the excerpts that the answer cites: the document may be deleted or sent again
+    sources: Mapped[list[dict[str, Any]]] = mapped_column(JSONB, server_default="[]")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())

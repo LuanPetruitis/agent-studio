@@ -36,7 +36,7 @@ from app.models import DEFAULT_WORKSPACE_ID, Conversation
 from app.models.provider_key import Provider
 from app.services import conversations as service
 from app.services.provider_keys import delete_key, save_key
-from tests.helpers import FakeLLM, create_agent, parse_events, use_llm
+from tests.helpers import FakeEmbedder, FakeLLM, create_agent, parse_events, use_llm
 
 pytestmark = [
     pytest.mark.integration,
@@ -104,7 +104,9 @@ def direct_answer(
     """Without HTTP in the middle, to cancel at an exact moment."""
     use_llm(app, llm)
     connect = app.dependency_overrides[get_connector]()
-    return service.open_answer(session, create_vault(get_settings()), connect, *args)
+    return service.open_answer(
+        session, create_vault(get_settings()), connect, FakeEmbedder(), *args
+    )
 
 
 async def ask(client: AsyncClient, url: str, text: str = "Hi") -> dict[str, Any]:

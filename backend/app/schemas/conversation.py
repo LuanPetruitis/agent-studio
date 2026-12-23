@@ -18,6 +18,19 @@ class MessageCreate(BaseModel):
     text: SafeText = Field(pattern=r"\S", max_length=10_000)
 
 
+class SourceResponse(BaseModel):
+    """An excerpt that the answer cites. The text has its number between double brackets."""
+
+    number: int
+    # The document may not exist anymore
+    document_id: UUID
+    document_name: str
+    text: str
+    headings: list[str]
+    first_page: int | None
+    last_page: int | None
+
+
 class MessageResponse(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
@@ -33,6 +46,7 @@ class MessageResponse(BaseModel):
     cost_usd: Money | None
     latency_ms: int | None
     first_text_ms: int | None
+    sources: list[SourceResponse]
 
 
 class TextEvent(BaseModel):

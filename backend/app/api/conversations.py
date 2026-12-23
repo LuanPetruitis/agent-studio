@@ -21,6 +21,7 @@ from app.schemas.conversation import (
 )
 from app.services import conversations as service
 from app.services.conversations import Answer
+from app.services.embeddings import EmbedderDep
 
 router = APIRouter(tags=["conversations"])
 
@@ -74,13 +75,14 @@ async def open_answer(
     workspace_id: WorkspaceIdDep,
     vault: VaultDep,
     connect: ConnectorDep,
+    embedder: EmbedderDep,
 ) -> AsyncIterator[Answer]:
     """Check everything before the first byte, while a 404 or a 409 is still possible.
 
     It is a dependency because FastAPI always runs its end, even if the user leaves.
     """
     async with service.open_answer(
-        session, vault, connect, workspace_id, conversation_id, data.text
+        session, vault, connect, embedder, workspace_id, conversation_id, data.text
     ) as answer:
         yield answer
 

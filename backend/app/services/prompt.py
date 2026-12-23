@@ -1,7 +1,10 @@
 from app.schemas.agent import AgentConfig
+from app.services.sources import RULES
 
 
-def build_system_prompt(agent_name: str, config: AgentConfig) -> str:
+def build_system_prompt(
+    agent_name: str, config: AgentConfig, *, has_documents: bool = False
+) -> str:
     """Turn the configuration screen into the text the model reads before the conversation.
 
     Same input, same text: no dates or random values, which would prevent prompt caching.
@@ -22,4 +25,7 @@ def build_system_prompt(agent_name: str, config: AgentConfig) -> str:
             f"their first one:\n{config.welcome_message.strip()}\n</welcome_message>"
         )
     sections.append(f"<instructions>\n{config.system_prompt.strip()}\n</instructions>")
+    if has_documents:
+        # At the end, after what the person who created the agent wrote
+        sections.append(RULES)
     return "\n\n".join(sections)
