@@ -24,3 +24,20 @@ def test_haiku_costs_more_above_100k_input_tokens() -> None:
 
 def test_unknown_model_has_unknown_cost() -> None:
     assert token_cost("claude-future", 100, 100) is None
+
+
+@pytest.mark.parametrize("model", ["gpt-6.3-astra", "gpt-6.2-sol", "gpt-6-luna"])
+def test_openai_doubles_the_input_above_272k_tokens(model: str) -> None:
+    normal, long = token_cost(model, 272_000, 0), token_cost(model, 272_001, 0)
+
+    assert normal is not None and long is not None
+    assert long / 272_001 == 2 * normal / 272_000
+
+
+def test_cached_tokens_are_part_of_the_input() -> None:
+    assert token_cost("gpt-6.3-astra", 250_000, 0, cached_tokens=250_000) == Decimal("0.1")
+    assert token_cost("gpt-6.3-astra", 250_000, 0, cache_write_tokens=250_000) == Decimal("2.5")
+
+
+def test_cache_without_a_registered_price_has_unknown_cost() -> None:
+    assert token_cost("claude-opus-5-6", 100, 100, cached_tokens=10) is None
