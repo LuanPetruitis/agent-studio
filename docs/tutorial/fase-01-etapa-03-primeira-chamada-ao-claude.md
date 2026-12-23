@@ -1,5 +1,8 @@
 # Fase 1 · Etapa 03 — Primeira chamada ao Claude
 
+> A Etapa 04 trocou a rota `/reply`, o `services/chat.py` e o `test_chat_api.py` deste capítulo pelas
+> versões com memória. Para rodar o código como descrito aqui, use o commit `7ed614a`.
+
 ## 1. Objetivo
 
 Fazer um agente responder: transformar a configuração em prompt, chamar o modelo e devolver o texto

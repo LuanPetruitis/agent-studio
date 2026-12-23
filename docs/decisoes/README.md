@@ -6,3 +6,4 @@ Registros curtos das decisões técnicas: contexto, opções, escolha e consequ�
 |---|---|---|
 | 001 | [pgvector como banco vetorial](001-pgvector-como-banco-vetorial.md) | aceita |
 | 002 | [Versões imutáveis da configuração do agente](002-versoes-imutaveis-do-agente.md) | aceita |
+| 003 | [Conversa com versão fixa e uma resposta por vez](003-conversa-fixa-versao-e-uma-resposta-por-vez.md) | aceita |
