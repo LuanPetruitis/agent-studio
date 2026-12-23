@@ -1,4 +1,4 @@
-import { API_URL, ApiError, request } from "@/lib/api";
+import { API_URL, request, toApiError } from "@/lib/api";
 
 // These types mirror backend/app/schemas/conversation.py
 
@@ -85,12 +85,13 @@ export async function sendMessage(
       `${API_URL}/conversations/${encodeURIComponent(conversationId)}/messages`,
       {
         method: "POST",
+        credentials: "include",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ text }),
         signal: AbortSignal.any([signal, silence.signal]),
       },
     );
-    if (!response.ok) throw new ApiError(response.status, await response.json().catch(() => null));
+    if (!response.ok) throw await toApiError(response);
     if (!response.body) throw new Error("The answer has no body");
 
     const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();

@@ -43,7 +43,8 @@ function Links({ pathname }: { pathname: string | null }) {
                 : "text-muted-foreground hover:bg-muted hover:text-foreground",
             )}
           >
-            <Icon className="size-4" aria-hidden />
+            {/* On a phone the names alone already fill the bar */}
+            <Icon className="hidden size-4 sm:block" aria-hidden />
             {label}
           </Link>
         );

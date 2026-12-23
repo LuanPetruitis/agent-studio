@@ -47,6 +47,7 @@ function describeError(error: unknown): string {
     if (code === "conversation_busy") {
       return "O agente ainda está terminando a resposta anterior.";
     }
+    if (error.status === 401) return "Sua sessão terminou. Entre de novo para continuar.";
     if (error.status === 422) return "Mensagem inválida: use no máximo 10.000 caracteres.";
     return "A API recusou a mensagem. Tente de novo.";
   }

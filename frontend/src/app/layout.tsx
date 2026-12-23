@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
 import "./globals.css";
 
+import { AuthGate } from "@/components/auth/auth-gate";
 import { Sidebar } from "@/components/shell/sidebar";
 import { THEME_SCRIPT } from "@/lib/theme";
 
@@ -32,8 +33,10 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
         <script dangerouslySetInnerHTML={{ __html: THEME_SCRIPT }} />
       </head>
       <body className="flex min-h-full flex-col md:flex-row">
-        <Sidebar />
-        <main className="mx-auto w-full max-w-7xl min-w-0 flex-1 p-4 md:p-8">{children}</main>
+        <AuthGate>
+          <Sidebar />
+          <main className="mx-auto w-full max-w-7xl min-w-0 flex-1 p-4 md:p-8">{children}</main>
+        </AuthGate>
       </body>
     </html>
   );

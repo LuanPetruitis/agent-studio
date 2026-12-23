@@ -11,6 +11,25 @@ export class ApiError extends Error {
   }
 }
 
+type Listener = () => void;
+const signedOutListeners = new Set<Listener>();
+
+/** Be told when the API says that the session ended. Returns the function that stops it. */
+export function onSignedOut(listener: Listener): () => void {
+  signedOutListeners.add(listener);
+  return () => signedOutListeners.delete(listener);
+}
+
+/** Read the refusal of the API. Every request passes here, so none misses the end of a session. */
+export async function toApiError(response: Response): Promise<ApiError> {
+  // A proxy in the middle may answer an error with HTML, so the body is optional
+  const body: unknown = await response.json().catch(() => null);
+  if (response.status === 401 && (body as { code?: string } | null)?.code === "not_signed_in") {
+    signedOutListeners.forEach((listener) => listener());
+  }
+  return new ApiError(response.status, body);
+}
+
 export async function request<T>(
   path: string,
   options: { method?: "POST" | "PUT"; body?: unknown; signal?: AbortSignal } = {},
@@ -19,15 +38,15 @@ export async function request<T>(
   const response = await fetch(`${API_URL}${path}`, {
     method: options.method ?? "GET",
     cache: "no-store",
+    credentials: "include", // the session cookie
     headers: options.body === undefined ? undefined : { "Content-Type": "application/json" },
     body: options.body === undefined ? undefined : JSON.stringify(options.body),
     signal: options.signal ? AbortSignal.any([options.signal, timeout]) : timeout,
   });
 
-  // A proxy in the middle may answer an error with HTML, so the body is optional
-  const body: unknown = await response.json().catch(() => null);
-  if (!response.ok) throw new ApiError(response.status, body);
-  return body as T;
+  if (!response.ok) throw await toApiError(response);
+  // 204: done, with nothing to say
+  return (response.status === 204 ? undefined : await response.json()) as T;
 }
 
 /** Mirrors HealthResponse in backend/app/api/health.py */

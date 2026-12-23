@@ -3,6 +3,7 @@ import Link from "next/link";
 import { Suspense } from "react";
 
 import { NavLinks, NavLinksFallback } from "@/components/shell/nav-links";
+import { UserMenu } from "@/components/auth/user-menu";
 import { ThemeToggle } from "@/components/shell/theme-toggle";
 
 /** At the side on large screens, at the top on small ones. */
@@ -17,7 +18,8 @@ export function Sidebar() {
       <Suspense fallback={<NavLinksFallback />}>
         <NavLinks />
       </Suspense>
-      <div className="ml-auto md:mt-auto md:ml-0">
+      <div className="ml-auto flex items-center gap-1 md:mt-auto md:ml-0">
+        <UserMenu />
         <ThemeToggle />
       </div>
     </header>

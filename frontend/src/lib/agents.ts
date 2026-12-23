@@ -1,4 +1,5 @@
 import { ApiError, request } from "@/lib/api";
+import { describeFields } from "@/lib/validation";
 
 // These types mirror backend/app/schemas/agent.py
 
@@ -145,33 +146,6 @@ export type SaveError =
   | { kind: "conflict"; currentVersion: number }
   | { kind: "other"; message: string };
 
-type ValidationIssue = {
-  type: string;
-  loc: (string | number)[];
-  ctx?: Record<string, unknown>;
-};
-
-/** The backend owns the rules and says which one failed. Here it only becomes a sentence. */
-function describeIssue({ type, ctx }: ValidationIssue): string {
-  switch (type) {
-    case "string_too_long":
-      return `Use no máximo ${ctx?.max_length} caracteres.`;
-    case "string_too_short":
-    case "string_pattern_mismatch":
-      return "Preencha este campo.";
-    case "greater_than_equal":
-      return `Use no mínimo ${ctx?.ge}.`;
-    case "less_than_equal":
-      return `Use no máximo ${ctx?.le}.`;
-    case "int_type":
-    case "int_parsing":
-    case "int_from_float":
-      return "Digite um número inteiro.";
-    default:
-      return "Valor inválido.";
-  }
-}
-
 export function describeSaveError(error: unknown, draft: AgentDraft): SaveError {
   if (error instanceof ApiError) {
     const body = error.body as { detail?: unknown; current_version?: unknown } | null;
@@ -179,14 +153,10 @@ export function describeSaveError(error: unknown, draft: AgentDraft): SaveError 
     if (error.status === 409 && typeof body?.current_version === "number") {
       return { kind: "conflict", currentVersion: body.current_version };
     }
-    if (error.status === 422 && Array.isArray(body?.detail)) {
-      const issues = body.detail as ValidationIssue[];
-      const fields = Object.fromEntries(
-        issues
-          .map((issue) => [issue.loc.at(-1), describeIssue(issue)] as const)
-          .filter(([field]) => typeof field === "string" && field in draft),
-      );
-      if (Object.keys(fields).length > 0) return { kind: "fields", fields };
+    const fields = describeFields(error, Object.keys(draft) as (keyof AgentDraft)[]);
+    if (fields) return { kind: "fields", fields };
+    if (error.status === 401) {
+      return { kind: "other", message: "Sua sessão terminou. Entre de novo para salvar." };
     }
     if (error.status === 404) return { kind: "other", message: "Este agente não existe mais." };
     return { kind: "other", message: "A API recusou o pedido. Tente de novo em instantes." };
