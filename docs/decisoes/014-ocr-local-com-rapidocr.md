@@ -40,6 +40,9 @@ documento para fora.
 
 Com esse código, cada página leva de 1 a 3 segundos, e 26 páginas de teste ficaram com até 1,2% de letras erradas, em geral por causa de espaços.
 
+Na busca, 41 documentos "escaneados" tiveram resultado parecido com o do texto digital: 90% e 92% dos trechos certos
+dentro de 8.000 caracteres ([Etapa 11](../tutorial/fase-02-etapa-11-revisao.md)).
+
 ## Consequências
 
 - ➕ Sem custo por página, e o documento não sai do computador.

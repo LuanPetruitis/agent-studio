@@ -43,3 +43,4 @@ Capítulos de estudo gerados a cada etapa do projeto. Siga na ordem.
 | 2 | 08 | [Resposta com citações](fase-02-etapa-08-resposta-com-citacoes.md) | Montagem do contexto, conferência das citações, injeção de prompt |
 | 2 | 09 | [Telas de documentos](fase-02-etapa-09-telas-de-documentos.md) | Envio de arquivos, polling, estados de um trabalho em segundo plano |
 | 2 | 10 | [OCR](fase-02-etapa-10-ocr.md) | Ler imagens, escolher medindo, ordem de leitura, limites de memória |
+| 2 | 11 | [Revisão da fase](fase-02-etapa-11-revisao.md) | Os dois caminhos do RAG, onde nasce uma resposta errada, busca com OCR, roteiro de entrevista |

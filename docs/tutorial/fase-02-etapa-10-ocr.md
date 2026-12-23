@@ -53,7 +53,7 @@ O OCR devolve linhas soltas, cada uma com sua posição. Faltam três respostas:
 ### 3.1 Quais páginas precisam de OCR (`extraction.py`)
 
 ```python
-if not text.strip() or (len(text) < STAMP_CHARACTERS and is_photo(content, number)):
+if not text.strip() or (len(text) < STAMP_CHARACTERS and is_photo(number)):  # resumido
     to_see.append(number)
 ```
 
@@ -66,7 +66,8 @@ if not text.strip() or (len(text) < STAMP_CHARACTERS and is_photo(content, numbe
 
 1. **Abrir com cuidado.** Um PNG de 17 KB pode declarar 144 milhões de pontos. Conferimos o tamanho **antes** de abrir.
 2. **Seguir a nota da câmera.** O celular salva a foto deitada, com uma anotação (EXIF) que diz como girar.
-3. **Reduzir** para 3 milhões de pontos. Define o tempo e a memória.
+3. **Reduzir** para 3 milhões de pontos. Define o tempo e a memória. Tiras muito finas ganham uma borda branca
+   ([Etapa 11](fase-02-etapa-11-revisao.md)).
 4. **Achar as linhas** e olhar as cinco mais longas para saber a direção.
 5. **Girar a página** e ler.
 
@@ -126,6 +127,7 @@ Se você enviou um PDF escaneado antes desta etapa, apague-o e envie de novo.
 - **Medir só letras.** 1% de erro parece ótimo, até cair no preço.
 - **Usar OCR em tudo.** É mais lento e menos exato que o texto digital.
 - **Fonte de teste sem acentos.** Ela desenhava quadradinhos no lugar de "á", e a culpa parecia ser do OCR.
+- **Pedaços repetidos.** Em linhas apertadas, uma letra ou número pode sair duas vezes.
 - **Fotos HEIC do iPhone** não são aceitas. Exporte como JPG.
 
 ---

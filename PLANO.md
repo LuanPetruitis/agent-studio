@@ -294,7 +294,7 @@ O layout vem depois das versões para redesenhar de uma vez todas as telas da fa
 | 08 | Resposta com base nos trechos, com citações | ✅ |
 | 09 | Telas: base de conhecimento e citações clicáveis | ✅ |
 | 10 | OCR: ler PDFs escaneados e fotos de documentos (JPG e PNG) | ✅ |
-| 11 | Fechamento: revisão e post | ⏳ |
+| 11 | Fechamento: revisão e post | ✅ |
 
 Decisões aprovadas em 23/12/2026: embeddings locais, fila no Postgres, citações em formato próprio e importação de
 URL só na Fase 3.
