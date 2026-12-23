@@ -187,12 +187,12 @@ test("after saving a new version, a new conversation is needed to test it", asyn
       <Chat agent={agentAt(2, "Alegre")} />
     </Activity>,
   );
-  expect(screen.getByText(/Você salvou a versão 2/)).toBeTruthy();
+  expect(screen.getByText(/já está na versão 2/)).toBeTruthy();
   expect(screen.getByText("Conversando com a versão 1.")).toBeTruthy();
 
   await userEvent.click(button("Nova conversa"));
   expect(screen.queryByText("Olá, tudo bem?")).toBeNull();
-  expect(screen.queryByText(/Você salvou/)).toBeNull();
+  expect(screen.queryByText(/já está na versão/)).toBeNull();
 
   api.answer({ ...conversationWith(), id: "c2", agent_version: 2 }, 201);
   openStreams.push(api.stream());

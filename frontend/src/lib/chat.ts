@@ -27,6 +27,17 @@ export type Conversation = {
   messages: Message[];
 };
 
+/** An item of the list, without the messages. */
+export type ConversationSummary = {
+  id: string;
+  agent_id: string;
+  agent_name: string;
+  agent_version: number;
+  title: string;
+  message_count: number;
+  last_message_at: string;
+};
+
 export type ProviderErrorCode = "not_configured" | "unreachable" | "unavailable" | "rejected";
 
 /** The provider failed and the server saved nothing: the message can be sent again. */
@@ -43,8 +54,17 @@ export function startConversation(agentId: string): Promise<Conversation> {
   return request(`/agents/${encodeURIComponent(agentId)}/conversations`, { method: "POST" });
 }
 
-export function getConversation(id: string): Promise<Conversation> {
-  return request(`/conversations/${encodeURIComponent(id)}`);
+export function getConversation(id: string, signal?: AbortSignal): Promise<Conversation> {
+  return request(`/conversations/${encodeURIComponent(id)}`, { signal });
+}
+
+/** The most recently used first. Without an agent, the conversations of all of them. */
+export function listConversations(
+  agentId: string | null,
+  signal?: AbortSignal,
+): Promise<ConversationSummary[]> {
+  const filter = agentId === null ? "" : `?agent_id=${encodeURIComponent(agentId)}`;
+  return request(`/conversations${filter}`, { signal });
 }
 
 /**

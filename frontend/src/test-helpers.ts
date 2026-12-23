@@ -1,7 +1,7 @@
 import { vi } from "vitest";
 
 import type { Agent, AgentSummary } from "@/lib/agents";
-import type { Conversation, Message } from "@/lib/chat";
+import type { Conversation, ConversationSummary, Message } from "@/lib/chat";
 
 export const agent: Agent = {
   id: "a1",
@@ -122,4 +122,31 @@ export function conversationWith(...messages: Message[]): Conversation {
     created_at: "2026-12-23T12:00:00Z",
     messages,
   };
+}
+
+export function listed(id: string, title: string, agentName = "Bia"): ConversationSummary {
+  return {
+    id,
+    agent_id: "a1",
+    agent_name: agentName,
+    agent_version: 1,
+    title,
+    message_count: 2,
+    last_message_at: "2026-12-23T12:00:00Z",
+  };
+}
+
+/** Like mockApi, but answers by address: for screens that ask for several things at once. */
+export function mockRoutes(routes: Record<string, unknown>) {
+  const calls: string[] = [];
+  vi.stubGlobal("fetch", async (url: string, init?: RequestInit) => {
+    const { pathname, search } = new URL(url);
+    const key = `${init?.method ?? "GET"} ${pathname}${search}`;
+    calls.push(key);
+    const found = await routes[key]; // a promise is an answer that takes its time
+    if (found instanceof Response) return found.clone();
+    if (found === undefined) throw new TypeError(`Failed to fetch ${key}`);
+    return Response.json(found);
+  });
+  return { calls, routes };
 }

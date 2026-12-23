@@ -1,14 +1,21 @@
 "use client";
 
-import { ActivityIcon, BotIcon } from "lucide-react";
+import { ActivityIcon, BotIcon, MessagesSquareIcon } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 
 import { cn } from "@/lib/utils";
 
 const LINKS = [
-  { href: "/", label: "Agentes", icon: BotIcon, sections: ["/agents"] },
-  { href: "/status", label: "Status", icon: ActivityIcon, sections: ["/status"] },
+  { href: "/", label: "Agentes", icon: BotIcon, pages: /^\/$|^\/agents(?!\/[^/]+\/chat$)/ },
+  {
+    href: "/conversations",
+    label: "Conversas",
+    icon: MessagesSquareIcon,
+    // Talking to an agent belongs here, even though the address starts with /agents
+    pages: /^\/conversations|^\/agents\/[^/]+\/chat$/,
+  },
+  { href: "/status", label: "Status", icon: ActivityIcon, pages: /^\/status/ },
 ];
 
 export function NavLinks() {
@@ -22,9 +29,8 @@ export function NavLinksFallback() {
 function Links({ pathname }: { pathname: string | null }) {
   return (
     <nav aria-label="Principal" className="flex gap-1 md:flex-col">
-      {LINKS.map(({ href, label, icon: Icon, sections }) => {
-        const active =
-          pathname === href || sections.some((section) => pathname?.startsWith(section));
+      {LINKS.map(({ href, label, icon: Icon, pages }) => {
+        const active = pathname !== null && pages.test(pathname);
         return (
           <Link
             key={href}

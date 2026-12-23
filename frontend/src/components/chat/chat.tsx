@@ -1,10 +1,11 @@
 "use client";
 
+import Link from "next/link";
 import { type KeyboardEvent, type SubmitEvent, useEffect, useRef, useState } from "react";
 
 import { Bubble, MessageBubble } from "@/components/chat/message-bubble";
 import { Notice } from "@/components/notice";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import {
   Card,
   CardAction,
@@ -17,6 +18,7 @@ import {
 import { Textarea } from "@/components/ui/textarea";
 import type { Agent } from "@/lib/agents";
 import { ApiError } from "@/lib/api";
+import { cn } from "@/lib/utils";
 import {
   type Conversation,
   getConversation,
@@ -61,8 +63,27 @@ async function findSavedTurn(before: Conversation): Promise<Conversation | null>
   return null;
 }
 
-export function Chat({ agent }: { agent: Agent }) {
-  const [conversation, setConversation] = useState<Conversation | null>(null);
+type Props = {
+  agent: Agent;
+  title?: string;
+  className?: string;
+  /** A saved conversation to continue. Read only once: use a key to change it. */
+  initial?: Conversation;
+  /** Where a new conversation starts. Without it, it starts right here. */
+  newConversationHref?: string;
+  /** Called after each saved answer, and with null when the person starts over. */
+  onConversation?: (conversation: Conversation | null) => void;
+};
+
+export function Chat({
+  agent,
+  title = "Testar agente",
+  className,
+  initial,
+  newConversationHref,
+  onConversation,
+}: Props) {
+  const [conversation, setConversation] = useState<Conversation | null>(initial ?? null);
   // The question and the pieces of the answer being written
   const [pending, setPending] = useState<{ question: string; answer: string } | null>(null);
   const [draft, setDraft] = useState("");
@@ -86,6 +107,11 @@ export function Chat({ agent }: { agent: Agent }) {
   const archived = agent.archived_at !== null;
   const canSend = pending === null && !archived && draft.trim() !== "";
 
+  function show(saved: Conversation) {
+    setConversation(saved);
+    onConversation?.(saved);
+  }
+
   async function send() {
     if (!canSend) return;
     const question = draft;
@@ -107,12 +133,12 @@ export function Chat({ agent }: { agent: Agent }) {
         onText: (piece) =>
           setPending((state) => state && { ...state, answer: state.answer + piece }),
       });
-      setConversation(await getConversation(current.id));
+      show(await getConversation(current.id));
     } catch (caught) {
       // A refused request saved nothing. Any other failure may have left a part of the answer.
       const refused = caught instanceof ProviderError || caught instanceof ApiError;
       const saved = current && !refused ? await findSavedTurn(current) : null;
-      if (saved) setConversation(saved);
+      if (saved) show(saved);
       // Give the question back, unless the person is already writing another one
       else setDraft((typed) => typed || question);
       if (!controller.signal.aborted) setError(describeError(caught));
@@ -136,13 +162,14 @@ export function Chat({ agent }: { agent: Agent }) {
   function startOver() {
     setConversation(null);
     setError(null);
+    onConversation?.(null);
   }
 
   return (
-    <Card className="lg:sticky lg:top-8 lg:h-[calc(100dvh-4rem)]">
+    <Card className={cn("lg:sticky lg:top-8 lg:h-[calc(100dvh-4rem)]", className)}>
       <CardHeader>
         <CardTitle role="heading" aria-level={2}>
-          Testar agente
+          {title}
         </CardTitle>
         <CardDescription>
           {conversation
@@ -150,13 +177,19 @@ export function Chat({ agent }: { agent: Agent }) {
             : "Usa a última versão salva."}
         </CardDescription>
         <CardAction>
-          <Button
-            variant="outline"
-            onClick={startOver}
-            disabled={conversation === null || pending !== null}
-          >
-            Nova conversa
-          </Button>
+          {newConversationHref ? (
+            <Link href={newConversationHref} className={buttonVariants({ variant: "outline" })}>
+              Nova conversa
+            </Link>
+          ) : (
+            <Button
+              variant="outline"
+              onClick={startOver}
+              disabled={conversation === null || pending !== null}
+            >
+              Nova conversa
+            </Button>
+          )}
         </CardAction>
       </CardHeader>
 
@@ -194,7 +227,8 @@ export function Chat({ agent }: { agent: Agent }) {
         {error && <Notice>{error}</Notice>}
         {outdated && (
           <p className="text-sm">
-            Você salvou a versão {version.number}. Abra uma nova conversa para testá-la.
+            O agente já está na versão {version.number}, e esta conversa continua na{" "}
+            {conversation.agent_version}. Abra uma nova conversa para usar a atual.
           </p>
         )}
         {archived && <p className="text-sm">Restaure o agente para conversar com ele.</p>}

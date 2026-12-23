@@ -115,13 +115,16 @@ export function AgentEditor({ id }: { id: string }) {
       <div className="min-w-0 space-y-6">
         <header className="flex items-center gap-3">
           <AgentAvatar name={agent.name} />
-          <div className="min-w-0 space-y-1">
+          <div className="min-w-0 flex-1 space-y-1">
             <h1 className="text-2xl font-semibold tracking-tight break-words">{agent.name}</h1>
             <div className="flex gap-2">
               <Badge variant="outline">versão {agent.current_version.number}</Badge>
               {agent.archived_at && <Badge variant="secondary">arquivado</Badge>}
             </div>
           </div>
+          <Link href={`/agents/${id}/chat`} className={buttonVariants({ variant: "outline" })}>
+            Conversas
+          </Link>
         </header>
         <div role="group" aria-label="Seções do agente" className="flex gap-5 border-b">
           {TABS.map(({ id, label, ...rest }) => (

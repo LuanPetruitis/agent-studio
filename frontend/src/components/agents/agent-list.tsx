@@ -132,6 +132,15 @@ export function AgentList() {
                   <Badge variant="outline">versão {agent.version}</Badge>
                 </div>
               </div>
+              {!agent.archived_at && (
+                <Link
+                  href={`/agents/${agent.id}/chat`}
+                  aria-label={`Conversar com ${agent.name}`}
+                  className={buttonVariants({ variant: "outline" })}
+                >
+                  Conversar
+                </Link>
+              )}
               <Button
                 variant="ghost"
                 disabled={movingId !== null}
