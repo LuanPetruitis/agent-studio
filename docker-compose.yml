@@ -52,6 +52,8 @@ services:
       <<: *backend-env
       # only the API talks to the LLM; empty means "not configured"
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      # master key of the vault: created in .env by "make up", never stored in the database
+      VAULT_KEYS: ${VAULT_KEYS:-}
     ports:
       - "127.0.0.1:${BACKEND_PORT:-8000}:8000"
     volumes:

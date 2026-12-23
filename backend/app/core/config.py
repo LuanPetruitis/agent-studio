@@ -1,3 +1,5 @@
+import base64
+import binascii
 from functools import lru_cache
 from pathlib import Path
 from typing import Annotated, Literal
@@ -31,6 +33,31 @@ class Settings(BaseSettings):
     database_url: PostgresDsn = Field(repr=False)
     # optional: without it everything works except talking to an agent
     anthropic_api_key: SecretStr | None = None
+    # Encrypts the users' API keys: 32 bytes in base64. To replace it, put the new one first and
+    # keep the old one after a comma, so what is already saved can still be read
+    vault_keys: SecretStr | None = None
+
+    @property
+    def master_keys(self) -> list[bytes]:
+        """The decoded VAULT_KEYS. The first one encrypts; all of them decrypt."""
+        text = self.vault_keys.get_secret_value() if self.vault_keys else ""
+        return [base64.b64decode(key, validate=True) for key in text.split(",") if key]
+
+    @field_validator("vault_keys", mode="after")
+    @classmethod
+    def check_vault_keys(cls, value: SecretStr | None) -> SecretStr | None:
+        """Fail when the app starts, not when the first user saves a key."""
+        if value is None or not value.get_secret_value().strip():
+            return None
+        keys = [key.strip() for key in value.get_secret_value().split(",")]
+        for key in keys:
+            try:
+                size = len(base64.b64decode(key, validate=True))
+            except binascii.Error:
+                size = 0
+            if size != 32:
+                raise ValueError("each key must be 32 random bytes in base64")
+        return SecretStr(",".join(keys))
 
     @field_validator("anthropic_api_key", mode="after")
     @classmethod

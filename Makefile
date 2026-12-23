@@ -1,5 +1,5 @@
 .DEFAULT_GOAL := help
-.PHONY: help up down logs ps db migrate migration format check check-backend check-frontend
+.PHONY: help vault-key up down logs ps db migrate migration format check check-backend check-frontend
 
 help: ## Show this help
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk -F ':.*## ' '{printf "  %-16s %s\n", $$1, $$2}'
@@ -7,7 +7,13 @@ help: ## Show this help
 .env:
 	cp .env.example .env
 
-up: .env ## Build and start everything, then wait until it is healthy
+vault-key: .env ## Create the master key of the vault in .env, if there is none
+	@grep -qE '^VAULT_KEYS=.+' .env || { \
+		key=$$(openssl rand -base64 32) && \
+		printf '\n# Encrypts the saved API keys. Keep a copy: without it they cannot be read\nVAULT_KEYS=%s\n' "$$key" >> .env && \
+		echo "Created VAULT_KEYS in .env"; }
+
+up: .env vault-key ## Build and start everything, then wait until it is healthy
 	docker compose up --build --detach --wait
 
 down: ## Stop everything (data is kept)
