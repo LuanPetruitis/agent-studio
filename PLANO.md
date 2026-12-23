@@ -265,6 +265,20 @@ Cada fase termina com algo demonstrável **e um post no LinkedIn**.
 
 O layout vem depois das versões para redesenhar de uma vez todas as telas da fase.
 
+### Etapas da Fase 1.5
+
+| Etapa | Entrega | Status |
+|---|---|---|
+| 01 | Contas e sessões, no backend | ✅ |
+| 02 | Isolamento: cada usuário só vê o que é seu | ⏳ |
+| 03 | Telas de entrar, criar conta e sair | ⏳ |
+| 04 | Cofre: chaves criptografadas no banco | ⏳ |
+| 05 | Configurações: cadastrar, testar e remover chaves | ⏳ |
+| 06 | Adaptador da OpenAI | ⏳ |
+| 07 | Adaptador do Gemini | ⏳ |
+| 08 | Escolha de provedor e modelo no agente | ⏳ |
+| 09 | Fechamento: revisão e post | ⏳ |
+
 ---
 
 ## 10. Agentes de demonstração
