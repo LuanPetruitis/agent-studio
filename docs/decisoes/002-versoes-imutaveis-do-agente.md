@@ -18,7 +18,7 @@ melhorar um caso e piorar outros. Precisamos responder a duas perguntas:
 |---|---|---|---|
 | Reproduzir uma resposta antiga | ❌ | trabalhoso (reconstruir por data) | ✅ direto pelo id |
 | Comparar versões nos evals | ❌ | difícil | ✅ |
-| Voltar atrás | ❌ | copiar de volta | ✅ trocar o ponteiro |
+| Voltar atrás | ❌ | copiar de volta | ✅ nova versão com o conteúdo antigo |
 | Complexidade | baixa | média | média |
 
 ## Decisão
@@ -27,6 +27,11 @@ melhorar um caso e piorar outros. Precisamos responder a duas perguntas:
 - Cada edição da configuração **insere** uma versão. Um gatilho no banco recusa qualquer `UPDATE`.
 - `agents.current_version_id` é obrigatório e aponta para a versão em uso. Uma chave estrangeira
   composta garante que ela é do próprio agente.
+- Restaurar **cria uma versão** com a configuração antiga, como o `git revert`.
+
+> **Revisão em 2026-12-23 (Etapa 08):** a ideia original era trocar o ponteiro para a versão antiga. O
+> número da próxima versão é o da atual mais um, então a edição seguinte repetiria um número existente.
+> Também não ficaria registro de que houve uma volta.
 
 ## Consequências
 
