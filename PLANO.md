@@ -142,7 +142,7 @@ agent_version(id, agent_id, numero, system_prompt, provedor, modelo, effort,
 
 document(id, agent_id, nome, tipo, status, erro, tentativas, reservado_ate, hash, criado_em)
 chunk(id, document_id, agent_id, ordem, texto, metadados_json,
-      embedding vector(N), tsv tsvector)
+      embedding vector(1024), palavras text[])
 
 tool(id, agent_id, nome, descricao, metodo, url, parametros_schema_json,
      auth_tipo, secret_id, ativo)
@@ -290,7 +290,7 @@ O layout vem depois das versões para redesenhar de uma vez todas as telas da fa
 | 03 | Divisão em trechos (*chunking*) | ✅ |
 | 04 | Embeddings, com um teste em português para escolher o modelo | ✅ |
 | 05 | Processamento em segundo plano, com status | ✅ |
-| 06 | Busca híbrida: por significado e por palavra | ⏳ |
+| 06 | Busca híbrida: por significado e por palavra | ✅ |
 | 07 | Medição da busca com perguntas de resposta conhecida | ⏳ |
 | 08 | Resposta com base nos trechos, com citações | ⏳ |
 | 09 | Telas: base de conhecimento e citações clicáveis | ⏳ |

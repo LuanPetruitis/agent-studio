@@ -93,8 +93,8 @@ Sozinho, "Custa R$ 40" não diz o quê. Com os títulos, o vetor sabe.
 
 ### 3.5 No banco
 
-`embedding VECTOR(1024)` fica na tabela `chunks`. O operador `<=>` calcula a distância do cosseno. Ainda não há
-índice: ele entra na Etapa 06, com a busca.
+`embedding VECTOR(1024)` fica na tabela `chunks`. O operador `<=>` calcula a distância do cosseno. Não há
+índice vetorial, e a [Etapa 06](fase-02-etapa-06-busca-hibrida.md) mostra por quê.
 
 ### 3.6 A biblioteca que ligava para casa (`app/core/onnx.py`)
 

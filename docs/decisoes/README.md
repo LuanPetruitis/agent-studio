@@ -14,3 +14,4 @@ Registros curtos das decisões técnicas: contexto, opções, escolha e consequ�
 | 008 | [Arquivos guardados no Postgres](008-arquivos-no-postgres.md) | aceita |
 | 009 | [Embeddings locais com BGE-M3](009-embeddings-locais-com-bge-m3.md) | aceita |
 | 010 | [Fila de documentos no Postgres, com worker separado](010-fila-de-documentos-no-postgres.md) | aceita |
+| 011 | [Busca híbrida: significado mais palavras](011-busca-hibrida.md) | aceita |
