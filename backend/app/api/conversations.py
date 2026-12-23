@@ -5,14 +5,13 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, status
 from fastapi.sse import EventSourceResponse, ServerSentEvent
 
-from app.api.errors import describe_llm_error
+from app.api.errors import to_error_event
 from app.core.database import SessionDep
 from app.core.workspace import WorkspaceIdDep
 from app.llm.base import LLMDep, LLMError, TextDelta
 from app.models import AgentVersion, Conversation, Message
 from app.schemas.conversation import (
     ConversationResponse,
-    ErrorEvent,
     MessageCreate,
     MessageResponse,
     TextEvent,
@@ -89,4 +88,4 @@ async def send_message(
             else:
                 yield ServerSentEvent(event="done", data=MessageResponse.model_validate(event))
     except LLMError as exc:
-        yield ServerSentEvent(event="error", data=ErrorEvent(detail=describe_llm_error(exc)))
+        yield ServerSentEvent(event="error", data=to_error_event(exc))

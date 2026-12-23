@@ -293,10 +293,10 @@ async def test_simultaneous_messages_call_the_model_once(app: FastAPI, client: A
 
 
 @pytest.mark.parametrize(
-    ("error", "detail"), [(LLMUnavailableError(), "busy"), (LLMRejectedError(), "rejected")]
+    ("error", "code"), [(LLMUnavailableError(), "unavailable"), (LLMRejectedError(), "rejected")]
 )
 async def test_after_a_failure_nothing_is_saved_and_the_user_can_try_again(
-    client: AsyncClient, llm: FakeLLM, error: Exception, detail: str
+    client: AsyncClient, llm: FakeLLM, error: Exception, code: str
 ) -> None:
     url = await start(client)
     normal, llm.result = llm.result, error
@@ -305,7 +305,7 @@ async def test_after_a_failure_nothing_is_saved_and_the_user_can_try_again(
     llm.result = normal
 
     assert [name for name, _ in failed] == ["text", "text", "error"]
-    assert detail in failed[-1][1]["detail"]
+    assert failed[-1][1]["code"] == code
     assert await history(client, url) == []
     await ask(client, url)
 
@@ -494,6 +494,7 @@ async def test_without_a_key_only_the_answer_is_unavailable(client: AsyncClient)
     [(name, data)] = parse_events(await client.post(f"{url}/messages", json={"text": "Hi"}))
 
     assert name == "error"
+    assert data["code"] == "not_configured"
     assert "ANTHROPIC_API_KEY" in data["detail"]
 
 

@@ -4,6 +4,7 @@ from fastapi import FastAPI, Request, status
 from fastapi.responses import JSONResponse
 
 from app.llm.base import LLMError, LLMNotConfiguredError, LLMUnavailableError
+from app.schemas.conversation import ErrorEvent
 from app.services.agents import AgentNotFoundError, VersionConflictError
 from app.services.conversations import (
     AgentArchivedError,
@@ -44,18 +45,23 @@ async def conversation_busy(_: Request, __: Exception) -> JSONResponse:
     )
 
 
-def describe_llm_error(error: LLMError) -> str:
-    """Text for the user, who cannot fix these: the details stay in the log.
+def to_error_event(error: LLMError) -> ErrorEvent:
+    """Explain a failure to the user, who cannot fix these: the details stay in the log.
 
     They happen after the answer started with status 200, so they travel as an event.
     """
     match error:
         case LLMNotConfiguredError():
-            return "The AI provider is not configured (ANTHROPIC_API_KEY)."
+            return ErrorEvent(
+                code="not_configured",
+                detail="The AI provider is not configured (ANTHROPIC_API_KEY).",
+            )
         case LLMUnavailableError():
-            return "The AI provider is busy. Try again in a moment."
+            return ErrorEvent(
+                code="unavailable", detail="The AI provider is busy. Try again in a moment."
+            )
         case _:
-            return "The AI provider rejected the request."
+            return ErrorEvent(code="rejected", detail="The AI provider rejected the request.")
 
 
 def register_error_handlers(app: FastAPI) -> None:
