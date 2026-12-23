@@ -251,6 +251,19 @@ Cada fase termina com algo demonstrável **e um post no LinkedIn**.
 | **7. Assistente de prompt + widget** | Prompt guiado, widget embutível, demo pública | UX para leigos | Vídeo: criando um agente em 90 segundos |
 | **8. (Futuro) WhatsApp** | Adaptador de canal | Integrações | — |
 
+### Etapas da Fase 1
+
+| Etapa | Entrega | Status |
+|---|---|---|
+| 01 a 05 | Tabelas, API de agentes, chamada ao Claude, conversas e streaming | ✅ |
+| 06 | Telas de agentes | ✅ |
+| 07 | Playground | ✅ |
+| 08 | Versões na interface: histórico, comparação e restauração | ⏳ |
+| 09 | **Layout moderno**: identidade visual, navegação, tema claro e escuro, chat com texto formatado | ⏳ |
+| 10 | Fechamento: revisão e post | ⏳ |
+
+O layout vem depois das versões para redesenhar de uma vez todas as telas da fase.
+
 ---
 
 ## 10. Agentes de demonstração
