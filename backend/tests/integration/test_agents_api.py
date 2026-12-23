@@ -127,6 +127,7 @@ REQUESTS = [
     ("POST", "/archive"),
     ("POST", "/unarchive"),
     ("GET", "/versions"),
+    ("POST", "/conversations"),
 ]
 
 

@@ -15,5 +15,11 @@ def build_system_prompt(agent_name: str, config: AgentConfig) -> str:
         f"<language>\nAnswer in {config.language}, unless the user writes in another "
         "language.\n</language>"
     )
+    if config.welcome_message.strip():
+        # The screen shows it, but a conversation sent to the API must start with the user
+        sections.append(
+            "<welcome_message>\nThe user has already seen this message from you, right before "
+            f"their first one:\n{config.welcome_message.strip()}\n</welcome_message>"
+        )
     sections.append(f"<instructions>\n{config.system_prompt.strip()}\n</instructions>")
     return "\n\n".join(sections)

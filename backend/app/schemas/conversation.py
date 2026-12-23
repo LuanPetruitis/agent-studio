@@ -1,0 +1,44 @@
+from datetime import datetime
+from decimal import Decimal
+from typing import Annotated, Literal
+from uuid import UUID
+
+from pydantic import BaseModel, ConfigDict, Field, PlainSerializer
+
+from app.llm.base import Outcome
+from app.schemas.agent import SafeText
+
+# Travels as text, because a JavaScript number would lose precision. Always eight digits:
+# the default would write very small costs as 5.6E-7.
+Money = Annotated[Decimal, PlainSerializer(lambda value: f"{value:.8f}", return_type=str)]
+
+
+class MessageCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    text: SafeText = Field(pattern=r"\S", max_length=10_000)
+
+
+class MessageResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: UUID
+    role: Literal["user", "assistant"]
+    text: str
+    created_at: datetime
+    # Only in the agent's messages
+    outcome: Outcome | None
+    model: str | None
+    input_tokens: int | None
+    output_tokens: int | None
+    cost_usd: Money | None
+    latency_ms: int | None
+
+
+class ConversationResponse(BaseModel):
+    id: UUID
+    agent_id: UUID
+    agent_version: int
+    welcome_message: str
+    created_at: datetime
+    messages: list[MessageResponse]
