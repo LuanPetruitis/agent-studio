@@ -7,7 +7,7 @@ from fastapi.responses import JSONResponse
 
 from app.core.auth import NotSignedInError
 from app.core.vault import UnreadableSecretError, VaultNotConfiguredError
-from app.llm.base import LLMError, LLMNotConfiguredError, LLMUnavailableError, LLMUnreachableError
+from app.llm.base import LLMError, LLMUnavailableError, LLMUnreachableError
 from app.llm.key_check import (
     KeyRejectedError,
     KeyWithoutPermissionError,
@@ -20,6 +20,7 @@ from app.services.conversations import (
     AgentArchivedError,
     ConversationBusyError,
     ConversationNotFoundError,
+    MissingProviderKeyError,
 )
 from app.services.provider_keys import InvalidKeyFormatError, KeyNotFoundError
 
@@ -116,6 +117,18 @@ async def conversation_busy(_: Request, __: Exception) -> JSONResponse:
     )
 
 
+async def missing_provider_key(_: Request, exc: Exception) -> JSONResponse:
+    assert isinstance(exc, MissingProviderKeyError)
+    return JSONResponse(
+        {
+            "code": "missing_provider_key",
+            "provider": exc.provider,
+            "detail": "Save your API key of this provider before talking to the agent.",
+        },
+        status.HTTP_409_CONFLICT,
+    )
+
+
 async def key_error(_: Request, exc: Exception) -> JSONResponse:
     status_code, code, detail = KEY_ERRORS[type(exc)]
     return JSONResponse({"code": code, "detail": detail}, status_code)
@@ -127,11 +140,6 @@ def to_error_event(error: LLMError) -> ErrorEvent:
     They happen after the answer started with status 200, so they travel as an event.
     """
     match error:
-        case LLMNotConfiguredError():
-            return ErrorEvent(
-                code="not_configured",
-                detail="The AI provider is not configured (ANTHROPIC_API_KEY).",
-            )
         # before LLMUnavailableError, which is its base class
         case LLMUnreachableError():
             return ErrorEvent(
@@ -156,5 +164,6 @@ def register_error_handlers(app: FastAPI) -> None:
     app.add_exception_handler(AgentArchivedError, agent_archived)
     app.add_exception_handler(ConversationNotFoundError, conversation_not_found)
     app.add_exception_handler(ConversationBusyError, conversation_busy)
+    app.add_exception_handler(MissingProviderKeyError, missing_provider_key)
     for error in KEY_ERRORS:
         app.add_exception_handler(error, key_error)

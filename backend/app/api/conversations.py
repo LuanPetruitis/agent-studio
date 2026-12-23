@@ -7,8 +7,10 @@ from fastapi.sse import EventSourceResponse, ServerSentEvent
 
 from app.api.errors import to_error_event
 from app.core.database import SessionDep
+from app.core.vault import VaultDep
 from app.core.workspace import WorkspaceIdDep
-from app.llm.base import LLMDep, LLMError, TextDelta
+from app.llm.base import LLMError, TextDelta
+from app.llm.connect import ConnectorDep
 from app.models import AgentVersion, Conversation, Message
 from app.schemas.conversation import (
     ConversationResponse,
@@ -30,6 +32,7 @@ def to_response(
         id=conversation.id,
         agent_id=conversation.agent_id,
         agent_version=version.number,
+        model=version.model,
         welcome_message=version.welcome_message,
         created_at=conversation.created_at,
         messages=[MessageResponse.model_validate(message) for message in messages],
@@ -69,14 +72,15 @@ async def open_answer(
     data: MessageCreate,
     session: SessionDep,
     workspace_id: WorkspaceIdDep,
-    llm: LLMDep,
+    vault: VaultDep,
+    connect: ConnectorDep,
 ) -> AsyncIterator[Answer]:
     """Check everything before the first byte, while a 404 or a 409 is still possible.
 
     It is a dependency because FastAPI always runs its end, even if the user leaves.
     """
     async with service.open_answer(
-        session, llm, workspace_id, conversation_id, data.text
+        session, vault, connect, workspace_id, conversation_id, data.text
     ) as answer:
         yield answer
 

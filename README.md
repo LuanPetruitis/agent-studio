@@ -77,8 +77,8 @@ Você só precisa do Docker:
 make up      # sobe banco, migrations, API e frontend
 ```
 
-Para conversar com os agentes, coloque sua chave da Anthropic em `ANTHROPIC_API_KEY`, no `.env`, e
-rode `make up` de novo. Sem ela, o resto funciona.
+Para conversar com os agentes, crie uma conta na página e cadastre em **Configurações** a sua chave
+da Anthropic, da OpenAI ou do Google. Cada pessoa usa e paga a própria chave.
 
 - Página: http://localhost:3000
 - API: http://localhost:8000/docs

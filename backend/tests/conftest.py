@@ -15,8 +15,6 @@ TEST_VAULT_KEY = base64.b64encode(b"0" * 32).decode()
 @pytest.fixture(autouse=True)
 def fresh_settings(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
     """Settings are cached per process; clear them so tests never affect each other."""
-    # Overrides the real key of .env: no test may ever spend money
-    monkeypatch.setenv("ANTHROPIC_API_KEY", "")
     monkeypatch.setenv("VAULT_KEYS", TEST_VAULT_KEY)
     get_settings.cache_clear()
     yield

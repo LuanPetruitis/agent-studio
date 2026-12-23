@@ -5,11 +5,13 @@ provider, so it needs encryption, with a master key that never goes to the datab
 """
 
 import secrets
+from typing import Annotated
 
 from cryptography.exceptions import InvalidTag
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+from fastapi import Depends
 
-from app.core.config import Settings
+from app.core.config import Settings, get_settings
 
 NONCE_BYTES = 12
 
@@ -46,5 +48,8 @@ class Vault:
         raise UnreadableSecretError
 
 
-def create_vault(settings: Settings) -> Vault:
+def create_vault(settings: Annotated[Settings, Depends(get_settings)]) -> Vault:
     return Vault(settings.master_keys)
+
+
+VaultDep = Annotated[Vault, Depends(create_vault)]

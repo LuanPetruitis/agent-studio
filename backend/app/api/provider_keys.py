@@ -1,10 +1,7 @@
-from typing import Annotated
+from fastapi import APIRouter, status
 
-from fastapi import APIRouter, Depends, status
-
-from app.core.config import Settings, get_settings
 from app.core.database import SessionDep
-from app.core.vault import Vault, create_vault
+from app.core.vault import VaultDep
 from app.core.workspace import WorkspaceIdDep
 from app.llm.key_check import KeyCheckerDep
 from app.models.provider_key import Provider
@@ -12,13 +9,6 @@ from app.schemas.provider_key import ProviderKeyResponse, ProviderKeySave
 from app.services import provider_keys as service
 
 router = APIRouter(prefix="/provider-keys", tags=["provider keys"])
-
-
-def get_vault(settings: Annotated[Settings, Depends(get_settings)]) -> Vault:
-    return create_vault(settings)
-
-
-VaultDep = Annotated[Vault, Depends(get_vault)]
 
 
 @router.get("")

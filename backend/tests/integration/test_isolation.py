@@ -8,8 +8,8 @@ import pytest
 from fastapi import FastAPI
 from httpx import ASGITransport, AsyncClient
 
-from app.llm.base import get_llm
-from tests.helpers import FakeLLM, create_agent
+from app.llm.key_check import get_key_checker
+from tests.helpers import FakeLLM, create_agent, use_llm
 
 pytestmark = [
     pytest.mark.integration,
@@ -23,6 +23,10 @@ PUBLIC = {
     ("POST", "/auth/login"),
     ("POST", "/auth/logout"),
 }
+
+
+ANA_KEY = "sk-example-not-a-real-key-of-ana"
+BOB_KEY = "sk-example-not-a-real-key-of-bob"
 
 
 def private_routes(app: FastAPI) -> list[tuple[str, str]]:
@@ -48,6 +52,15 @@ async def sign_up(client: AsyncClient, email: str) -> None:
     assert response.status_code == 201
 
 
+async def save_key(app: FastAPI, client: AsyncClient, key: str) -> None:
+    async def accept(*_: object) -> None:
+        pass
+
+    app.dependency_overrides[get_key_checker] = lambda: accept
+    response = await client.put("/provider-keys/anthropic", json={"key": key})
+    assert response.status_code == 200
+
+
 async def conversation_of(client: AsyncClient, agent_id: str) -> str:
     conversation = (await client.post(f"/agents/{agent_id}/conversations")).json()
     url = f"/conversations/{conversation['id']}"
@@ -57,7 +70,7 @@ async def conversation_of(client: AsyncClient, agent_id: str) -> str:
 
 async def test_every_private_route_requires_an_account(app: FastAPI, client: AsyncClient) -> None:
     llm = FakeLLM()
-    app.dependency_overrides[get_llm] = lambda: llm
+    use_llm(app, llm)
     routes = private_routes(app)
     assert len(routes) >= 12  # the list must not be empty by mistake
 
@@ -76,9 +89,10 @@ async def test_one_user_cannot_reach_anything_of_another(
     app: FastAPI, client: AsyncClient, other_client: AsyncClient
 ) -> None:
     llm = FakeLLM()
-    app.dependency_overrides[get_llm] = lambda: llm
+    use_llm(app, llm)
     await sign_up(client, "ana@example.com")
     await sign_up(other_client, "bob@example.com")
+    await save_key(app, client, ANA_KEY)
     agent = await create_agent(client, name="Secret agent")
     conversation_id = await conversation_of(client, agent["id"])
     before = await everything(client)
@@ -111,6 +125,29 @@ async def test_one_user_cannot_reach_anything_of_another(
     assert (await other_client.get("/conversations", params=params)).json() == []
     assert await everything(client) == before
     assert len(llm.requests) == calls
+
+
+async def test_each_user_pays_with_their_own_key(
+    app: FastAPI, client: AsyncClient, other_client: AsyncClient
+) -> None:
+    used = use_llm(app, FakeLLM())
+    await sign_up(client, "ana@example.com")
+    await sign_up(other_client, "bob@example.com")
+    await save_key(app, client, ANA_KEY)
+    bob_agent = (await create_agent(other_client))["id"]
+    url = f"/agents/{bob_agent}/conversations"
+    bob_conversation = (await other_client.post(url)).json()["id"]
+    bob_messages = f"/conversations/{bob_conversation}/messages"
+
+    # Ana has a key, but it is not Bob's to use
+    refused = await other_client.post(bob_messages, json={"text": "Hi"})
+    assert refused.json()["code"] == "missing_provider_key"
+    assert used == []
+
+    await save_key(app, other_client, BOB_KEY)
+    await conversation_of(client, (await create_agent(client))["id"])
+    assert (await other_client.post(bob_messages, json={"text": "Hi"})).status_code == 200
+    assert used == [("anthropic", ANA_KEY), ("anthropic", BOB_KEY)]
 
 
 async def everything(client: AsyncClient) -> list[Any]:

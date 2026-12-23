@@ -1,11 +1,16 @@
 import json
-from collections.abc import AsyncGenerator
+from collections.abc import AsyncGenerator, AsyncIterator
+from contextlib import asynccontextmanager
 from decimal import Decimal
 from typing import Any
 
+from fastapi import FastAPI
 from httpx import AsyncClient, Response
+from pydantic import SecretStr
 
-from app.llm.base import LLMEvent, LLMRequest, LLMResponse, LLMStarted, TextDelta
+from app.llm.base import LLMClient, LLMEvent, LLMRequest, LLMResponse, LLMStarted, TextDelta
+from app.llm.connect import get_connector
+from app.models.provider_key import Provider
 
 
 class FakeLLM:
@@ -31,6 +36,19 @@ class FakeLLM:
         if isinstance(self.result, Exception):
             raise self.result
         yield self.result
+
+
+def use_llm(app: FastAPI, llm: LLMClient) -> list[tuple[str, str]]:
+    """Answer with this one instead of a real provider. Returns the provider and key of each use."""
+    used: list[tuple[str, str]] = []
+
+    @asynccontextmanager
+    async def connect(provider: Provider, key: SecretStr) -> AsyncIterator[LLMClient]:
+        used.append((provider, key.get_secret_value()))
+        yield llm
+
+    app.dependency_overrides[get_connector] = lambda: connect
+    return used
 
 
 async def create_agent(

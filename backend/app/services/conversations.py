@@ -10,6 +10,7 @@ from anyio import CancelScope
 from sqlalchemy import and_, func, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.vault import Vault
 from app.llm.base import (
     ChatMessage,
     LLMClient,
@@ -19,11 +20,15 @@ from app.llm.base import (
     LLMStarted,
     TextDelta,
 )
+from app.llm.catalog import MODEL_PROVIDERS
+from app.llm.connect import Connector
 from app.models import Agent, AgentVersion, Conversation, Message
+from app.models.provider_key import Provider
 from app.schemas.agent import AgentConfig
 from app.schemas.conversation import ConversationSummary
 from app.services.agents import get_agent
 from app.services.prompt import build_system_prompt
+from app.services.provider_keys import KeyNotFoundError, read_key
 
 # Older messages stay in the database but are not sent, so the cost per message stops growing.
 # Must be even: messages are saved in pairs and the first one sent must be from the user.
@@ -42,6 +47,14 @@ class AgentArchivedError(Exception):
 
 class ConversationNotFoundError(Exception):
     """The conversation does not exist in this workspace."""
+
+
+class MissingProviderKeyError(Exception):
+    """The user has no key for the provider of this conversation's model."""
+
+    def __init__(self, provider: Provider) -> None:
+        super().__init__(provider)
+        self.provider = provider
 
 
 class ConversationBusyError(Exception):
@@ -281,34 +294,45 @@ class Answer:
 
 @asynccontextmanager
 async def open_answer(
-    session: AsyncSession, llm: LLMClient, workspace_id: UUID, conversation_id: UUID, text: str
+    session: AsyncSession,
+    vault: Vault,
+    connect: Connector,
+    workspace_id: UUID,
+    conversation_id: UUID,
+    text: str,
 ) -> AsyncIterator[Answer]:
     """Reserve the conversation and prepare the answer. Leaving the block always frees it."""
     _, agent, version = await get_conversation(session, workspace_id, conversation_id)
     if agent.archived_at is not None:
         raise AgentArchivedError
     config = AgentConfig.model_validate(version)
-
-    claimed_at = await claim(session, conversation_id)
-    answer = Answer(session, conversation_id, claimed_at, text)
+    provider = MODEL_PROVIDERS[config.model]
     try:
-        # Only after the claim: before it, another answer could still be on its way
-        saved = await list_messages(session, conversation_id, last=HISTORY_LIMIT)
-        # Give the connection back before the slow part: the answer may take a minute, and a
-        # few simultaneous chats would leave the whole API without database connections
-        await session.close()
-        answer.start(
-            llm,
-            LLMRequest(
-                model=config.model,
-                system=build_system_prompt(agent.name, config),
-                messages=[*build_history(saved), ChatMessage(role="user", text=text)],
-                effort=config.effort,
-                max_tokens=config.max_tokens,
-            ),
-        )
-        yield answer
-    finally:
-        # Shielded: this also runs when the user leaves, and must reach the end
-        with CancelScope(shield=True):
-            await answer.finish()
+        key = await read_key(session, vault, workspace_id, provider)
+    except KeyNotFoundError:
+        raise MissingProviderKeyError(provider) from None
+
+    async with connect(provider, key) as llm:
+        claimed_at = await claim(session, conversation_id)
+        answer = Answer(session, conversation_id, claimed_at, text)
+        try:
+            # Only after the claim: before it, another answer could still be on its way
+            saved = await list_messages(session, conversation_id, last=HISTORY_LIMIT)
+            # Give the connection back before the slow part: the answer may take a minute, and a
+            # few simultaneous chats would leave the whole API without database connections
+            await session.close()
+            answer.start(
+                llm,
+                LLMRequest(
+                    model=config.model,
+                    system=build_system_prompt(agent.name, config),
+                    messages=[*build_history(saved), ChatMessage(role="user", text=text)],
+                    effort=config.effort,
+                    max_tokens=config.max_tokens,
+                ),
+            )
+            yield answer
+        finally:
+            # Shielded: this also runs when the user leaves, and must reach the end
+            with CancelScope(shield=True):
+                await answer.finish()

@@ -4,7 +4,8 @@ from uuid import UUID
 
 from pydantic import AfterValidator, BaseModel, ConfigDict, Field, StringConstraints
 
-ModelId = Literal["claude-opus-5-6", "claude-sonnet-5-6", "claude-haiku-5-5"]
+from app.llm.catalog import ModelId
+
 Effort = Literal["low", "medium", "high", "xhigh", "max"]
 
 

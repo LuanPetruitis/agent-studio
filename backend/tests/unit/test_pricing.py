@@ -3,13 +3,17 @@ from typing import get_args
 
 import pytest
 
+from app.llm.catalog import MODEL_PROVIDERS, ModelId
 from app.llm.pricing import token_cost
-from app.schemas.agent import ModelId
 
 
 @pytest.mark.parametrize("model", get_args(ModelId))
 def test_every_model_offered_to_the_user_has_a_price(model: str) -> None:
     assert token_cost(model, 1, 1) is not None
+
+
+def test_every_model_offered_to_the_user_has_a_provider() -> None:
+    assert set(MODEL_PROVIDERS) == set(get_args(ModelId))
 
 
 def test_input_and_output_have_different_prices() -> None:

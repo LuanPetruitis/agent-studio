@@ -41,7 +41,7 @@ class TextEvent(BaseModel):
 
 class ErrorEvent(BaseModel):
     # The screen chooses its own words from the code; detail is for whoever reads the API
-    code: Literal["not_configured", "unreachable", "unavailable", "rejected"]
+    code: Literal["unreachable", "unavailable", "rejected"]
     detail: str
 
 
@@ -62,6 +62,8 @@ class ConversationResponse(BaseModel):
     id: UUID
     agent_id: UUID
     agent_version: int
+    # Of that version: tells the screen which key this conversation needs
+    model: str
     welcome_message: str
     created_at: datetime
     messages: list[MessageResponse]

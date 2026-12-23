@@ -1,5 +1,6 @@
 import asyncio
 from collections.abc import AsyncGenerator, AsyncIterator
+from contextlib import AbstractAsyncContextManager
 from dataclasses import replace
 from datetime import timedelta
 from typing import Any
@@ -12,9 +13,13 @@ from alembic.config import Config
 from anyio import CancelScope
 from fastapi import FastAPI
 from httpx import AsyncClient
+from pydantic import SecretStr
 from sqlalchemy import func, text, update
 from sqlalchemy.exc import IntegrityError
+from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.config import get_settings
+from app.core.vault import Vault, create_vault
 from app.core.workspace import get_workspace_id
 from app.llm.base import (
     LLMEvent,
@@ -25,11 +30,13 @@ from app.llm.base import (
     LLMUnavailableError,
     LLMUnreachableError,
     TextDelta,
-    get_llm,
 )
+from app.llm.connect import get_connector
 from app.models import DEFAULT_WORKSPACE_ID, Conversation
+from app.models.provider_key import Provider
 from app.services import conversations as service
-from tests.helpers import FakeLLM, create_agent, parse_events
+from app.services.provider_keys import delete_key, save_key
+from tests.helpers import FakeLLM, create_agent, parse_events, use_llm
 
 pytestmark = [
     pytest.mark.integration,
@@ -37,10 +44,21 @@ pytestmark = [
 ]
 
 
+KEY = "sk-example-not-a-real-key-1111"
+
+
+@pytest.fixture(autouse=True)
+async def saved_key(migrated_database: None, running_app: FastAPI) -> None:
+    """The user already has a key of the provider of the default model."""
+    async with running_app.state.session_factory() as session:
+        vault = create_vault(get_settings())
+        await save_key(session, vault, DEFAULT_WORKSPACE_ID, "anthropic", SecretStr(KEY))
+
+
 @pytest.fixture
 def llm(app: FastAPI) -> FakeLLM:
     fake = FakeLLM()
-    app.dependency_overrides[get_llm] = lambda: fake
+    use_llm(app, fake)
     return fake
 
 
@@ -78,6 +96,15 @@ async def server(app: FastAPI, running_app: FastAPI) -> AsyncIterator[AsyncClien
         yield client
     uvicorn_server.should_exit = True
     await task
+
+
+def direct_answer(
+    app: FastAPI, session: AsyncSession, llm: FakeLLM, *args: Any
+) -> AbstractAsyncContextManager[service.Answer]:
+    """Without HTTP in the middle, to cancel at an exact moment."""
+    use_llm(app, llm)
+    connect = app.dependency_overrides[get_connector]()
+    return service.open_answer(session, create_vault(get_settings()), connect, *args)
 
 
 async def ask(client: AsyncClient, url: str, text: str = "Hi") -> dict[str, Any]:
@@ -148,7 +175,7 @@ async def test_first_text_and_total_time_are_measured(app: FastAPI, client: Asyn
                 await asyncio.sleep(0.05)
                 yield event
 
-    app.dependency_overrides[get_llm] = DelayedLLM
+    use_llm(app, DelayedLLM())
     url = await start(client)
 
     answer = await ask(client, url)
@@ -250,7 +277,7 @@ async def test_no_database_connection_is_held_while_the_model_answers(
                 in_use.append(pool.checkedout())
                 yield event
 
-    app.dependency_overrides[get_llm] = WatchingLLM
+    use_llm(app, WatchingLLM())
     url = await start(client)
 
     await client.post(f"{url}/messages", json={"text": "Hi"})
@@ -262,7 +289,7 @@ async def test_a_second_message_is_refused_while_the_first_is_being_answered(
     app: FastAPI, client: AsyncClient
 ) -> None:
     slow = SlowLLM()
-    app.dependency_overrides[get_llm] = lambda: slow
+    use_llm(app, slow)
     url = await start(client)
     first = asyncio.create_task(client.post(f"{url}/messages", json={"text": "1"}))
     await slow.started.wait()
@@ -279,7 +306,7 @@ async def test_a_second_message_is_refused_while_the_first_is_being_answered(
 
 async def test_simultaneous_messages_call_the_model_once(app: FastAPI, client: AsyncClient) -> None:
     slow = SlowLLM()
-    app.dependency_overrides[get_llm] = lambda: slow
+    use_llm(app, slow)
     url = await start(client)
 
     tasks = {
@@ -324,7 +351,7 @@ async def test_text_reaches_the_user_before_the_answer_is_finished(
     app: FastAPI, server: AsyncClient
 ) -> None:
     slow = SlowLLM()
-    app.dependency_overrides[get_llm] = lambda: slow
+    use_llm(app, slow)
     url = await start(server)
 
     async with server.stream("POST", f"{url}/messages", json={"text": "Hi"}) as response:
@@ -342,7 +369,7 @@ async def test_leaving_stops_the_model_and_keeps_what_was_written(
     app: FastAPI, server: AsyncClient, llm: FakeLLM
 ) -> None:
     slow = SlowLLM()
-    app.dependency_overrides[get_llm] = lambda: slow
+    use_llm(app, slow)
     url = await start(server)
 
     async with server.stream("POST", f"{url}/messages", json={"text": "Hi"}) as response:
@@ -350,7 +377,7 @@ async def test_leaving_stops_the_model_and_keeps_what_was_written(
     async with asyncio.timeout(2):
         await slow.closed.wait()
 
-    app.dependency_overrides[get_llm] = lambda: llm
+    use_llm(app, llm)
     async with asyncio.timeout(2):
         while not (messages := (await server.get(url)).json()["messages"]):
             await asyncio.sleep(0.01)
@@ -377,8 +404,8 @@ async def test_a_stopped_answer_may_not_know_its_input_tokens(
     url = await start(client)
     async with (
         app.state.session_factory() as session,
-        service.open_answer(
-            session, CountsAtTheEndLLM(), DEFAULT_WORKSPACE_ID, UUID(url.split("/")[-1]), "Hi"
+        direct_answer(
+            app, session, CountsAtTheEndLLM(), DEFAULT_WORKSPACE_ID, UUID(url.split("/")[-1]), "Hi"
         ) as answer,
     ):
         await anext(answer.events())
@@ -429,14 +456,14 @@ async def test_leaving_before_the_model_starts_only_frees_the_conversation(
                 closed.set()
             yield TextDelta("too late")
 
-    app.dependency_overrides[get_llm] = SilentLLM
+    use_llm(app, SilentLLM())
     url = await start(server)
     async with server.stream("POST", f"{url}/messages", json={"text": "Hi"}):
         await waiting.wait()
     async with asyncio.timeout(2):
         await closed.wait()
 
-    app.dependency_overrides[get_llm] = lambda: llm
+    use_llm(app, llm)
     async with asyncio.timeout(2):
         while (await server.post(f"{url}/messages", json={"text": "Hi"})).status_code == 409:
             await asyncio.sleep(0.01)
@@ -451,7 +478,7 @@ async def test_leaving_between_two_pieces_closes_the_model_at_once(
 
     async with (
         app.state.session_factory() as session,
-        service.open_answer(session, slow, DEFAULT_WORKSPACE_ID, conversation_id, "Hi") as answer,
+        direct_answer(app, session, slow, DEFAULT_WORKSPACE_ID, conversation_id, "Hi") as answer,
     ):
         events = answer.events()
         assert await anext(events) == TextDelta("Hel")
@@ -480,8 +507,8 @@ async def test_a_cancellation_never_interrupts_the_saving(
 
     async with app.state.session_factory() as session:
         with CancelScope() as scope:
-            async with service.open_answer(
-                session, CancellingLLM(), DEFAULT_WORKSPACE_ID, conversation_id, "Hi"
+            async with direct_answer(
+                app, session, CancellingLLM(), DEFAULT_WORKSPACE_ID, conversation_id, "Hi"
             ) as answer:
                 async for _ in answer.events():
                     pass
@@ -495,7 +522,7 @@ async def test_silence_is_filled_with_pings(
 ) -> None:
     monkeypatch.setattr("fastapi.routing._PING_INTERVAL", 0.05)
     slow = SlowLLM()
-    app.dependency_overrides[get_llm] = lambda: slow
+    use_llm(app, slow)
     url = await start(server)
 
     async with server.stream("POST", f"{url}/messages", json={"text": "Hi"}) as response:
@@ -527,14 +554,14 @@ async def test_a_late_answer_neither_breaks_the_order_nor_frees_the_new_claim(
 ) -> None:
     late, current = SlowLLM(), SlowLLM()
     url = await start(client)
-    app.dependency_overrides[get_llm] = lambda: late
+    use_llm(app, late)
     first = asyncio.create_task(client.post(f"{url}/messages", json={"text": "1"}))
     await late.started.wait()
     async with app.state.session_factory.begin() as session:
         await session.execute(
             update(Conversation).values(answering_since=func.now() - timedelta(minutes=16))
         )
-    app.dependency_overrides[get_llm] = lambda: current
+    use_llm(app, current)
     second = asyncio.create_task(client.post(f"{url}/messages", json={"text": "2"}))
     await current.started.wait()
 
@@ -548,14 +575,73 @@ async def test_a_late_answer_neither_breaks_the_order_nor_frees_the_new_claim(
     assert [m for _, m in await history(client, url)] == ["1", "Hello!", "2", "Hello!"]
 
 
-async def test_without_a_key_only_the_answer_is_unavailable(client: AsyncClient) -> None:
+@pytest.mark.parametrize(
+    ("model", "provider"),
+    [("claude-haiku-5-5", "anthropic"), ("gpt-6-luna", "openai"), ("gemini-helium", "google")],
+)
+async def test_the_model_decides_which_key_is_used(
+    app: FastAPI, client: AsyncClient, model: str, provider: Provider
+) -> None:
+    llm = FakeLLM()
+    used = use_llm(app, llm)
+    key = f"example-not-a-real-key-of-{provider}"
+    async with app.state.session_factory() as session:
+        vault = create_vault(get_settings())
+        await save_key(session, vault, DEFAULT_WORKSPACE_ID, provider, SecretStr(key))
+    url = await start(client, model=model)
+
+    await ask(client, url)
+
+    assert used == [(provider, key)]
+    assert llm.requests[0].model == model
+    assert (await client.get(url)).json()["model"] == model
+
+
+async def test_without_the_key_of_the_provider_nothing_is_sent(
+    app: FastAPI, client: AsyncClient
+) -> None:
+    llm = FakeLLM()
+    used = use_llm(app, llm)
+    url = await start(client, model="gpt-6-luna")  # there is a key, but of another provider
+
+    refused = await client.post(f"{url}/messages", json={"text": "Hi"})
+
+    assert refused.status_code == 409
+    assert refused.json()["code"] == "missing_provider_key"
+    assert refused.json()["provider"] == "openai"
+    assert used == []
+    assert await history(client, url) == []
+
+    # the conversation was not left reserved: it works as soon as the key exists
+    async with app.state.session_factory() as session:
+        vault = create_vault(get_settings())
+        await save_key(session, vault, DEFAULT_WORKSPACE_ID, "openai", SecretStr(KEY))
+    assert (await ask(client, url))["text"] == "Hello!"
+
+
+async def test_a_removed_key_stops_working_at_once(app: FastAPI, client: AsyncClient) -> None:
+    used = use_llm(app, FakeLLM())
     url = await start(client)
+    await ask(client, url)
 
-    [(name, data)] = parse_events(await client.post(f"{url}/messages", json={"text": "Hi"}))
+    async with app.state.session_factory() as session:
+        await delete_key(session, DEFAULT_WORKSPACE_ID, "anthropic")
+    refused = await client.post(f"{url}/messages", json={"text": "Hi"})
 
-    assert name == "error"
-    assert data["code"] == "not_configured"
-    assert "ANTHROPIC_API_KEY" in data["detail"]
+    assert refused.json()["code"] == "missing_provider_key"
+    assert len(used) == 1
+
+
+async def test_a_key_that_cannot_be_read_asks_for_a_new_one(
+    app: FastAPI, client: AsyncClient, llm: FakeLLM
+) -> None:
+    url = await start(client)
+    app.dependency_overrides[create_vault] = lambda: Vault([b"1" * 32])  # another master key
+
+    refused = await client.post(f"{url}/messages", json={"text": "Hi"})
+
+    assert (refused.status_code, refused.json()["code"]) == (409, "key_unreadable")
+    assert llm.requests == []
 
 
 async def test_an_archived_agent_keeps_the_history_but_does_not_answer(

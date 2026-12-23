@@ -31,8 +31,6 @@ class Settings(BaseSettings):
     cors_origins: Annotated[list[str], NoDecode] = ["http://localhost:3000"]
     # required on purpose: there is no safe default for a connection string
     database_url: PostgresDsn = Field(repr=False)
-    # optional: without it everything works except talking to an agent
-    anthropic_api_key: SecretStr | None = None
     # Encrypts the users' API keys: 32 bytes in base64. To replace it, put the new one first and
     # keep the old one after a comma, so what is already saved can still be read
     vault_keys: SecretStr | None = None
@@ -58,12 +56,6 @@ class Settings(BaseSettings):
             if size != 32:
                 raise ValueError("each key must be 32 random bytes in base64")
         return SecretStr(",".join(keys))
-
-    @field_validator("anthropic_api_key", mode="after")
-    @classmethod
-    def empty_key_means_no_key(cls, value: SecretStr | None) -> SecretStr | None:
-        """Docker compose passes an empty string when the variable is not in .env."""
-        return value if value and value.get_secret_value().strip() else None
 
     @field_validator("cors_origins", mode="before")
     @classmethod

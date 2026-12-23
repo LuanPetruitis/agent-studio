@@ -3,9 +3,7 @@
 from collections.abc import AsyncGenerator
 from dataclasses import dataclass
 from decimal import Decimal
-from typing import Annotated, Literal, Protocol
-
-from fastapi import Depends, Request
+from typing import Literal, Protocol
 
 
 @dataclass(frozen=True)
@@ -73,10 +71,6 @@ class LLMError(Exception):
     """Base of every failure to get an answer. A refusal is an answer, not an error."""
 
 
-class LLMNotConfiguredError(LLMError):
-    """There is no API key."""
-
-
 class LLMUnavailableError(LLMError):
     """Temporary: overload or rate limit. Trying again later can work."""
 
@@ -97,19 +91,3 @@ def describe_causes(error: BaseException) -> str:
         causes.append(f"{type(current).__name__}({current})")
         current = current.__cause__ or current.__context__
     return " <- ".join(causes)
-
-
-class UnconfiguredLLM:
-    """Used when there is no API key, so everything else in the app still works."""
-
-    async def stream(self, request: LLMRequest) -> AsyncGenerator[LLMEvent]:
-        raise LLMNotConfiguredError
-        yield  # makes this function a generator, like the real one
-
-
-def get_llm(request: Request) -> LLMClient:
-    llm: LLMClient = request.app.state.llm
-    return llm
-
-
-LLMDep = Annotated[LLMClient, Depends(get_llm)]
