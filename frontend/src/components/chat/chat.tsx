@@ -109,6 +109,7 @@ function withTurn(conversation: Conversation, question: string, answer: Message)
     cost_usd: null,
     latency_ms: null,
     first_text_ms: null,
+    sources: [],
   };
   return { ...conversation, messages: [...conversation.messages, asked, answer] };
 }
@@ -261,7 +262,7 @@ export function Chat({
           <>
             <Bubble role="user" text={pending.question} />
             {pending.answer ? (
-              <Bubble role="assistant" text={pending.answer} />
+              <Bubble role="assistant" text={pending.answer} writing />
             ) : (
               <p className="animate-pulse text-sm text-muted-foreground">Pensando…</p>
             )}

@@ -1,10 +1,23 @@
 import { ModelText } from "@/components/chat/markdown";
+import { SourceList } from "@/components/chat/source-list";
 import { modelName } from "@/lib/agents";
-import type { Message } from "@/lib/chat";
+import type { Message, Source } from "@/lib/chat";
+import { hideUnfinishedCitation } from "@/lib/citations";
 import { cn } from "@/lib/utils";
 
 /** The agent writes Markdown. What the person wrote is shown exactly as it is. */
-export function Bubble({ role, text }: { role: Message["role"]; text: string }) {
+export function Bubble({
+  role,
+  text,
+  sources,
+  writing = false,
+}: {
+  role: Message["role"];
+  text: string;
+  sources?: Source[];
+  /** The answer is not finished: its sources are still unknown. */
+  writing?: boolean;
+}) {
   return (
     <div
       className={cn(
@@ -14,7 +27,14 @@ export function Bubble({ role, text }: { role: Message["role"]; text: string }) 
           : "rounded-bl-md bg-muted",
       )}
     >
-      {role === "user" ? text : <ModelText text={text} />}
+      {role === "user" ? (
+        text
+      ) : (
+        <ModelText
+          text={writing ? hideUnfinishedCitation(text) : text}
+          sources={writing ? [] : sources}
+        />
+      )}
     </div>
   );
 }
@@ -29,7 +49,14 @@ export function MessageBubble({ message }: { message: Message }) {
   const outcome = message.outcome && OUTCOMES[message.outcome];
   return (
     <div className="space-y-1">
-      {message.text && <Bubble role={message.role} text={message.text} />}
+      {message.text && (
+        <Bubble
+          role={message.role}
+          text={message.text}
+          sources={message.sources.length > 0 ? message.sources : undefined}
+        />
+      )}
+      <SourceList sources={message.sources} />
       {outcome && <p className="text-xs">{outcome}</p>}
       {message.role === "assistant" && (
         <p className="text-xs text-muted-foreground">{describeMetrics(message)}</p>

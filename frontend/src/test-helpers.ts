@@ -113,6 +113,7 @@ export const question: Message = {
   cost_usd: null,
   latency_ms: null,
   first_text_ms: null,
+  sources: [],
 };
 
 export const reply: Message = {

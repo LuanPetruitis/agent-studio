@@ -2,6 +2,18 @@ import { API_URL, request, toApiError } from "@/lib/api";
 
 // These types mirror backend/app/schemas/conversation.py
 
+/** An excerpt that an answer cites. In the text, its number is between double brackets. */
+export type Source = {
+  number: number;
+  /** The document may not exist anymore. */
+  document_id: string;
+  document_name: string;
+  text: string;
+  headings: string[];
+  first_page: number | null;
+  last_page: number | null;
+};
+
 export type Message = {
   id: string;
   role: "user" | "assistant";
@@ -16,6 +28,7 @@ export type Message = {
   cost_usd: string | null;
   latency_ms: number | null;
   first_text_ms: number | null;
+  sources: Source[];
 };
 
 export type Conversation = {
