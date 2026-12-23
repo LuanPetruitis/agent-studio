@@ -1,16 +1,47 @@
 """The only place that translates business errors into HTTP answers."""
 
 from fastapi import FastAPI, Request, status
+from fastapi.encoders import jsonable_encoder
+from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 
+from app.core.auth import NotSignedInError
 from app.llm.base import LLMError, LLMNotConfiguredError, LLMUnavailableError, LLMUnreachableError
 from app.schemas.conversation import ErrorEvent
 from app.services.agents import AgentNotFoundError, VersionConflictError
+from app.services.auth import EmailTakenError, InvalidCredentialsError
 from app.services.conversations import (
     AgentArchivedError,
     ConversationBusyError,
     ConversationNotFoundError,
 )
+
+
+async def invalid_request(_: Request, exc: Exception) -> JSONResponse:
+    """The default answer, without what the user sent: it could be a password."""
+    assert isinstance(exc, RequestValidationError)
+    issues = [{k: v for k, v in issue.items() if k != "input"} for issue in exc.errors()]
+    return JSONResponse({"detail": jsonable_encoder(issues)}, status.HTTP_422_UNPROCESSABLE_CONTENT)
+
+
+async def not_signed_in(_: Request, __: Exception) -> JSONResponse:
+    return JSONResponse(
+        {"code": "not_signed_in", "detail": "Sign in first."}, status.HTTP_401_UNAUTHORIZED
+    )
+
+
+async def invalid_credentials(_: Request, __: Exception) -> JSONResponse:
+    return JSONResponse(
+        {"code": "invalid_credentials", "detail": "Wrong email or password."},
+        status.HTTP_401_UNAUTHORIZED,
+    )
+
+
+async def email_taken(_: Request, __: Exception) -> JSONResponse:
+    return JSONResponse(
+        {"code": "email_taken", "detail": "There is already an account with this email."},
+        status.HTTP_409_CONFLICT,
+    )
 
 
 async def agent_not_found(_: Request, __: Exception) -> JSONResponse:
@@ -76,6 +107,10 @@ def to_error_event(error: LLMError) -> ErrorEvent:
 
 
 def register_error_handlers(app: FastAPI) -> None:
+    app.add_exception_handler(RequestValidationError, invalid_request)
+    app.add_exception_handler(NotSignedInError, not_signed_in)
+    app.add_exception_handler(InvalidCredentialsError, invalid_credentials)
+    app.add_exception_handler(EmailTakenError, email_taken)
     app.add_exception_handler(AgentNotFoundError, agent_not_found)
     app.add_exception_handler(VersionConflictError, version_conflict)
     app.add_exception_handler(AgentArchivedError, agent_archived)

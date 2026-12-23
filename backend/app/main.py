@@ -4,10 +4,11 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from app.api import agents, conversations, health
+from app.api import agents, auth, conversations, health
 from app.api.errors import register_error_handlers
 from app.core.config import get_settings
 from app.core.database import create_engine, create_session_factory
+from app.core.origin import OriginCheckMiddleware
 from app.llm.anthropic_client import AnthropicLLM, create_anthropic_client
 from app.llm.base import UnconfiguredLLM
 
@@ -34,9 +35,13 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
 def create_app() -> FastAPI:
     """Build the application. Uvicorn calls this factory, so importing it has no side effects."""
     app = FastAPI(title="Agent Studio API", version="0.1.0", lifespan=lifespan)
+    origins = get_settings().cors_origins
+    app.add_middleware(OriginCheckMiddleware, allowed=origins)
     app.add_middleware(
         CORSMiddleware,
-        allow_origins=get_settings().cors_origins,
+        allow_origins=origins,
+        # lets the page send the session cookie
+        allow_credentials=True,
         # only what the frontend uses today; extend it together with new routes
         allow_methods=["GET", "POST", "PUT"],
         # browsers ask permission before sending JSON
@@ -44,6 +49,7 @@ def create_app() -> FastAPI:
     )
     register_error_handlers(app)
     app.include_router(health.router)
+    app.include_router(auth.router)
     app.include_router(agents.router)
     app.include_router(conversations.router)
     return app
