@@ -109,6 +109,8 @@ A saída é trocar a `key` depois de criar: para o React, uma `key` nova é outr
 
 A página `/agents/[id]` precisa de `<Suspense>`, porque o id só existe quando alguém abre a página.
 
+> A Etapa 07 achou mais dois efeitos dessas telas escondidas e corrigiu os dois. Veja a seção 3.6 de lá.
+
 ---
 
 ## 4. Como testar
@@ -116,7 +118,7 @@ A página `/agents/[id]` precisa de `<Suspense>`, porque o id só existe quando 
 ```bash
 make check-frontend
 ```
-Esperado: **31 testes passando**, lint, tipos e build.
+Esperado: todos os testes passando (31 no fim desta etapa), lint, tipos e build.
 
 Na tela, com `make up`, abra <http://localhost:3000>:
 

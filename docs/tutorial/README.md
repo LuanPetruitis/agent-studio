@@ -19,3 +19,4 @@ Capítulos de estudo gerados a cada etapa do projeto. Siga na ordem.
 | 1 | 04 | [Conversas com memória](fase-01-etapa-04-conversas-com-memoria.md) | Histórico, janela de contexto, custo por mensagem, concorrência |
 | 1 | 05 | [Streaming no backend](fase-01-etapa-05-streaming-no-backend.md) | SSE, tempo até o primeiro texto, erros no meio da resposta, cancelamento |
 | 1 | 06 | [Telas de agentes](fase-01-etapa-06-telas-de-agentes.md) | Formulários, erros por campo, conflito de edição, acessibilidade, `cacheComponents` |
+| 1 | 07 | [Playground](fase-01-etapa-07-playground.md) | Ler streaming com `fetch`, parar e recuperar respostas, custo na tela, telas escondidas |
