@@ -34,7 +34,9 @@ sobe documentos, cadastra APIs, testa no playground e acompanha métricas.
 - **Versões:** compare o que mudou, palavra por palavra, e restaure uma antiga.
 - **Conversas:** reabra e continue qualquer conversa anterior.
 
-Ainda não há login: use só na sua máquina.
+- **Contas:** cada pessoa entra com e-mail e senha e só vê o que é seu.
+
+Ainda faltam limite de tentativas de login e recuperação de senha: use só na sua máquina.
 
 ## Stack
 

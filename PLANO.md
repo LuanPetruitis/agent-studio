@@ -270,8 +270,8 @@ O layout vem depois das versões para redesenhar de uma vez todas as telas da fa
 | Etapa | Entrega | Status |
 |---|---|---|
 | 01 | Contas e sessões, no backend | ✅ |
-| 02 | Isolamento: cada usuário só vê o que é seu | ⏳ |
-| 03 | Telas de entrar, criar conta e sair | ⏳ |
+| 02 | Isolamento: cada usuário só vê o que é seu | ✅ |
+| 03 | Telas de entrar, criar conta e sair | ✅ |
 | 04 | Cofre: chaves criptografadas no banco | ⏳ |
 | 05 | Configurações: cadastrar, testar e remover chaves | ⏳ |
 | 06 | Adaptador da OpenAI | ⏳ |

@@ -25,3 +25,5 @@ Capítulos de estudo gerados a cada etapa do projeto. Siga na ordem.
 | 1 | 10 | [Página de conversas](fase-01-etapa-10-pagina-de-conversas.md) | Listar sem baixar tudo, consulta com agregação, continuar conversas, isolamento |
 | 1 | 11 | [Revisão da fase](fase-01-etapa-11-revisao.md) | O caminho de uma mensagem, defeitos entre as partes, autoavaliação, como contar o projeto |
 | 1.5 | 01 | [Contas e sessões](fase-01.5-etapa-01-contas-e-sessoes.md) | Hash de senha, sessão em cookie, CSRF, ataque de tempo |
+| 1.5 | 02 | [Isolamento por usuário](fase-01.5-etapa-02-isolamento.md) | Autorização, IDOR, multi-tenant, teste que cobre rotas futuras |
+| 1.5 | 03 | [Telas de login](fase-01.5-etapa-03-telas-de-login.md) | Porta do app, sessão que termina no meio do uso, sair de verdade |
