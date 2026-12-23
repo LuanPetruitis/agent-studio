@@ -112,7 +112,7 @@ Um usuário **sem experiência técnica** consegue, em poucos minutos:
 | Frontend | Next.js, TypeScript, Tailwind, shadcn/ui | Padrão de mercado |
 | Backend | Python 3.12, FastAPI, SQLAlchemy, Pydantic | Ecossistema de IA é Python |
 | LLM | Interface própria (`LLMClient`) com um adaptador por provedor. Primeiro o Anthropic SDK (`anthropic`), Claude Opus 5.6 como padrão; Haiku 5.5 para tarefas baratas (juiz de eval, classificação) | Tool use, citações, cache de prompt |
-| Embeddings | Modelo local, escolhido com um teste em português na Etapa 04 da Fase 2 | Não depende da chave de cada usuário; Anthropic não tem embeddings próprios |
+| Embeddings | BGE-M3 local, compactado em 8 bits ([ADR 009](docs/decisoes/009-embeddings-locais-com-bge-m3.md)) | Não depende da chave de cada usuário; Anthropic não tem embeddings próprios |
 | Vetores | **pgvector** (ver decisão em §8) | Um banco só, transações, busca híbrida |
 | Fila | No próprio Postgres | Processamento de documentos fora da requisição |
 | Extração | `pypdf` / `unstructured` / `python-docx` | PDF, DOCX, HTML |
@@ -288,7 +288,7 @@ O layout vem depois das versões para redesenhar de uma vez todas as telas da fa
 | 01 | Envio de documentos: tabela, API e limites | ✅ |
 | 02 | Extração de texto de PDF, DOCX, TXT e MD | ✅ |
 | 03 | Divisão em trechos (*chunking*) | ✅ |
-| 04 | Embeddings, com um teste em português para escolher o modelo | ⏳ |
+| 04 | Embeddings, com um teste em português para escolher o modelo | ✅ |
 | 05 | Processamento em segundo plano, com status | ⏳ |
 | 06 | Busca híbrida: por significado e por palavra | ⏳ |
 | 07 | Medição da busca com perguntas de resposta conhecida | ⏳ |

@@ -12,3 +12,4 @@ Registros curtos das decisões técnicas: contexto, opções, escolha e consequ�
 | 006 | [Cofre: chaves criptografadas pela aplicação](006-cofre-de-chaves.md) | aceita |
 | 007 | [Conversas só com a chave do dono do agente](007-chave-de-cada-usuario.md) | aceita |
 | 008 | [Arquivos guardados no Postgres](008-arquivos-no-postgres.md) | aceita |
+| 009 | [Embeddings locais com BGE-M3](009-embeddings-locais-com-bge-m3.md) | aceita |

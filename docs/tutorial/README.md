@@ -36,3 +36,4 @@ Capítulos de estudo gerados a cada etapa do projeto. Siga na ordem.
 | 2 | 01 | [Envio de documentos](fase-02-etapa-01-envio-de-documentos.md) | Upload seguro, limite de tamanho, assinatura de arquivo, hash de conteúdo |
 | 2 | 02 | [Extração de texto](fase-02-etapa-02-extracao-de-texto.md) | PDF × DOCX, metadados para citação, bomba de compressão, processo × thread |
 | 2 | 03 | [Divisão em trechos](fase-02-etapa-03-divisao-em-trechos.md) | Chunking recursivo, tamanho, sobreposição, chave estrangeira composta |
+| 2 | 04 | [Embeddings](fase-02-etapa-04-embeddings.md) | Vetor de significado, escolha de modelo com medição, quantização, telemetria escondida |
