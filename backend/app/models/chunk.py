@@ -1,5 +1,6 @@
 from uuid import UUID, uuid4
 
+from pgvector.sqlalchemy import VECTOR
 from sqlalchemy import CheckConstraint, ForeignKeyConstraint, Text, UniqueConstraint
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
@@ -36,3 +37,8 @@ class Chunk(Base):
     headings: Mapped[list[str]] = mapped_column(JSONB)
     first_page: Mapped[int | None]
     last_page: Mapped[int | None]
+    # The size belongs to the model: another model needs a migration and new vectors for all.
+    # NULL: made before the system had a model
+    embedding: Mapped[list[float] | None] = mapped_column(
+        VECTOR(1024), deferred=True, deferred_raiseload=True
+    )

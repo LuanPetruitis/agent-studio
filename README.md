@@ -74,7 +74,7 @@ agent-studio/
 Você só precisa do Docker:
 
 ```bash
-make up      # sobe banco, migrations, API e frontend
+make up      # sobe banco, migrations, API e frontend (na 1ª vez, baixa um modelo de 0,6 GB)
 ```
 
 Para conversar com os agentes, crie uma conta na página e cadastre em **Configurações** a sua chave

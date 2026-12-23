@@ -4,7 +4,7 @@ import os
 import resource
 import time
 import zlib
-from collections.abc import AsyncGenerator, AsyncIterator
+from collections.abc import AsyncGenerator, AsyncIterator, Sequence
 from contextlib import asynccontextmanager
 from decimal import Decimal
 from typing import Any
@@ -17,6 +17,7 @@ from pydantic import SecretStr
 from app.llm.base import LLMClient, LLMEvent, LLMRequest, LLMResponse, LLMStarted, TextDelta
 from app.llm.connect import get_connector
 from app.models.provider_key import Provider
+from app.services.embeddings import DIMENSIONS
 from app.services.reading import _extract_with_limits
 
 
@@ -62,6 +63,18 @@ def build_docx(*paragraphs: str) -> bytes:
 
 PDF = build_pdf("Pets are welcome")
 DOCX = build_docx("Pets are welcome")
+
+
+class FakeEmbedder:
+    """Points each text in a direction that depends only on its content, and remembers it."""
+
+    def __init__(self) -> None:
+        self.texts: list[str] = []
+
+    async def embed(self, texts: Sequence[str]) -> list[list[float]]:
+        self.texts += texts
+        directions = [zlib.crc32(text.encode()) % DIMENSIONS for text in texts]
+        return [[float(i == direction) for i in range(DIMENSIONS)] for direction in directions]
 
 
 # These run in the process that reads files, which finds them by name

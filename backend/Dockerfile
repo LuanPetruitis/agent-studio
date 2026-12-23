@@ -12,6 +12,12 @@ WORKDIR /app
 COPY pyproject.toml uv.lock .python-version ./
 RUN --mount=type=cache,target=/root/.cache/uv uv sync --locked --no-dev
 
+# --- model: a separate stage, downloaded again only when the script changes ---
+FROM python:3.12-slim AS model
+
+COPY scripts/download_model.py ./
+RUN python download_model.py /models/bge-m3
+
 # --- runtime: no uv, no build cache, no root ---
 FROM python:3.12-slim AS runtime
 
@@ -19,11 +25,14 @@ RUN useradd --system --no-create-home app
 
 WORKDIR /app
 COPY --from=builder /app/.venv ./.venv
+COPY --from=model /models /models
 COPY alembic.ini ./
 COPY migrations ./migrations
 COPY app ./app
 
 ENV PATH="/app/.venv/bin:$PATH" \
+    EMBEDDING_MODEL_DIR=/models/bge-m3 \
+    ORT_DISABLE_TELEMETRY=1 \
     PYTHONUNBUFFERED=1 \
     PYTHONDONTWRITEBYTECODE=1 \
     ENVIRONMENT=production \

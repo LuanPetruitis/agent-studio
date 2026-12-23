@@ -11,7 +11,7 @@ from itertools import groupby
 
 from app.services.extraction import Section
 
-# In characters: about 400 tokens in Portuguese, below the 512 that small embedding models read.
+# In characters: 300 to 600 tokens in Portuguese.
 # These numbers are a first guess, to be compared when the search can be measured
 MAX_CHARACTERS = 1_600
 OVERLAP_CHARACTERS = 200

@@ -14,12 +14,16 @@ dependencies = [
     "fastapi>=0.168.4",
     "google-genai>=3.11.1",
     "httpx2>=2.18.1",
+    "numpy>=2.5.5",
+    "onnxruntime>=1.32.0",
     "openai>=3.74.1",
+    "pgvector>=0.5.1",
     "pydantic-settings>=2.16.4",
     "pypdf>=7.4.2",
     "python-docx>=1.2.0",
     "python-multipart>=0.0.37",
     "sqlalchemy[asyncio]>=2.1.10",
+    "tokenizers>=1.0.0",
     "uvicorn[standard]>=0.58.0",
 ]
 
@@ -38,7 +42,10 @@ pythonpath = ["."]
 addopts = ["--strict-markers", "--import-mode=importlib"]
 asyncio_mode = "auto"
 asyncio_default_fixture_loop_scope = "function"
-markers = ["integration: needs a running Postgres (docker compose up -d --wait db)"]
+markers = [
+    "integration: needs a running Postgres (docker compose up -d --wait db)",
+    "model: needs the embedding model (make model)",
+]
 
 [tool.ruff]
 line-length = 100
@@ -59,10 +66,14 @@ select = [
 
 [tool.mypy]
 strict = true
-files = ["app", "tests", "migrations"]
+files = ["app", "tests", "migrations", "scripts", "evals"]
 plugins = ["pydantic.mypy"]
 # tells tests/conftest.py and tests/integration/conftest.py apart
 explicit_package_bases = true
+
+[[tool.mypy.overrides]]
+module = "onnxruntime.*"
+ignore_missing_imports = true # it has no type information
 
 [tool.pydantic-mypy]
 # without this, Model(field=wrong_type) is only caught at runtime

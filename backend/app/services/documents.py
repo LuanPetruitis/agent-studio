@@ -15,6 +15,7 @@ from app.models import Chunk, Document
 from app.models.document import DocumentKind
 from app.services.agents import get_agent
 from app.services.chunking import split_sections
+from app.services.embeddings import Embedder, text_to_embed
 from app.services.files import check_content, clean_name, find_kind
 from app.services.reading import read_file
 
@@ -52,7 +53,12 @@ def _inspect(kind: DocumentKind, content: bytes) -> bytes:
 
 
 async def add_document(
-    session: AsyncSession, workspace_id: UUID, agent_id: UUID, name: str, content: bytes
+    session: AsyncSession,
+    embedder: Embedder,
+    workspace_id: UUID,
+    agent_id: UUID,
+    name: str,
+    content: bytes,
 ) -> Document:
     await get_agent(session, workspace_id, agent_id)
     # Give the connection back while the file is examined
@@ -65,6 +71,7 @@ async def add_document(
     content_hash = await to_thread.run_sync(_inspect, kind, content)
     extraction = await read_file(kind, content)
     chunks = await to_thread.run_sync(split_sections, extraction.sections)
+    vectors = await embedder.embed([text_to_embed(chunk) for chunk in chunks])
 
     # Lock the agent: files sent together must not pass the limit or be saved twice
     await get_agent(session, workspace_id, agent_id, lock=True)
@@ -95,8 +102,14 @@ async def add_document(
     session.add(document)
     await session.flush()  # the chunks point to the document
     session.add_all(
-        Chunk(document_id=document.id, agent_id=agent_id, position=position, **asdict(chunk))
-        for position, chunk in enumerate(chunks)
+        Chunk(
+            document_id=document.id,
+            agent_id=agent_id,
+            position=position,
+            embedding=vector,
+            **asdict(chunk),
+        )
+        for position, (chunk, vector) in enumerate(zip(chunks, vectors, strict=True))
     )
     await session.commit()
     return document

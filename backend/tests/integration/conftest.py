@@ -12,6 +12,7 @@ from sqlalchemy.ext.asyncio import create_async_engine
 from app.core.config import get_settings
 from app.core.workspace import get_workspace_id
 from app.models import DEFAULT_WORKSPACE_ID
+from tests.helpers import FakeEmbedder
 
 BACKEND_DIR = Path(__file__).resolve().parents[2]
 
@@ -59,6 +60,8 @@ def migrated_database(alembic_config: Config) -> Iterator[None]:
 async def running_app(app: FastAPI, alembic_config: Config) -> AsyncIterator[FastAPI]:
     """Run the app lifespan, so it opens a real connection pool on the test database."""
     async with app.router.lifespan_context(app):
+        # The real model takes seconds to load. test_real_embeddings.py is the one that uses it
+        app.state.embedder = FakeEmbedder()
         yield app
 
 

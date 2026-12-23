@@ -6,12 +6,14 @@ from uuid import uuid4
 import pytest
 from fastapi import FastAPI
 from httpx import AsyncClient, Response
-from sqlalchemy import text
+from sqlalchemy import select, text
 from sqlalchemy.exc import IntegrityError
 
 from app.core.body_limit import MAX_FILE_BYTES
+from app.models import Chunk
 from app.services import documents as service
-from app.services.extraction import MAX_CHARACTERS, Extraction
+from app.services.embeddings import DIMENSIONS
+from app.services.extraction import MAX_CHARACTERS, Extraction, Section
 from app.services.files import check_content
 from tests.helpers import DOCX, PDF, build_pdf, create_agent
 
@@ -158,6 +160,18 @@ async def test_the_document_is_cut_into_chunks(app: FastAPI, client: AsyncClient
     assert [chunk["position"] for chunk in chunks] == [0, 1, 2]
     assert [chunk["headings"] for chunk in chunks] == [["Rules", "Pets"]] * 2 + [["Hours"]]
     assert chunks[2]["text"] == "From 2 pm."
+    # the headings are part of the meaning
+    assert app.state.embedder.texts[2] == "Hours\nFrom 2 pm."
+    assert app.state.embedder.texts[0].startswith("Rules > Pets\nSmall pets")
+    async with app.state.session_factory() as session:
+        found = await session.scalars(
+            select(Chunk.position).order_by(
+                Chunk.embedding.cosine_distance(
+                    (await app.state.embedder.embed(["Hours\nFrom 2 pm."]))[0]
+                )
+            )
+        )
+        assert found.first() == 2
     assert (await client.get(f"{url}/{uuid4()}/chunks")).status_code == 404
     await client.delete(f"{url}/{document['id']}")
     async with app.state.session_factory() as session:
@@ -208,14 +222,19 @@ async def test_no_database_connection_is_held_while_the_file_is_examined(
 
     async def reading(kind: Any, content: bytes) -> Extraction:
         in_use.append(pool.checkedout())
-        return Extraction([])
+        return Extraction([Section("Pets are welcome")])
+
+    async def embedding(texts: list[str]) -> list[list[float]]:
+        in_use.append(pool.checkedout())
+        return [[1.0] * DIMENSIONS for _ in texts]
 
     monkeypatch.setattr(service, "check_content", watching)
     monkeypatch.setattr(service, "read_file", reading)
+    monkeypatch.setattr(app.state.embedder, "embed", embedding)
 
     await send(client, url, "rules.pdf", PDF)
 
-    assert in_use == [0, 0]
+    assert in_use == [0, 0, 0]
 
 
 @pytest.mark.parametrize(

@@ -1,5 +1,5 @@
 .DEFAULT_GOAL := help
-.PHONY: help vault-key up down logs ps db migrate migration format check check-backend check-frontend
+.PHONY: help vault-key up down logs ps db model migrate migration format check check-backend check-frontend
 
 help: ## Show this help
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk -F ':.*## ' '{printf "  %-16s %s\n", $$1, $$2}'
@@ -28,6 +28,9 @@ ps: ## Show the state of the services
 db: .env ## Start only the database
 	docker compose up --detach --wait db
 
+model: ## Download the embedding model used by the tests (0.6 GB, only once)
+	cd backend && uv run python scripts/download_model.py
+
 migrate: db ## Apply pending migrations
 	docker compose up --build migrate
 
@@ -39,7 +42,7 @@ format: ## Format and auto-fix the backend code
 
 check: check-backend check-frontend ## Run every check: lint, types, tests and build
 
-check-backend: db ## Lint, type-check and test the backend
+check-backend: db model ## Lint, type-check and test the backend
 	cd backend && uv run ruff check . && uv run ruff format --check . && uv run mypy && uv run pytest
 
 check-frontend: ## Lint, type-check, test and build the frontend

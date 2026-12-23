@@ -9,6 +9,7 @@ from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
 # backend/app/core/config.py -> parents[3] is the repository root
 ROOT_DIR = Path(__file__).resolve().parents[3]
+BACKEND_DIR = Path(__file__).resolve().parents[2]
 
 
 class Settings(BaseSettings):
@@ -34,6 +35,9 @@ class Settings(BaseSettings):
     # Encrypts the users' API keys: 32 bytes in base64. To replace it, put the new one first and
     # keep the old one after a comma, so what is already saved can still be read
     vault_keys: SecretStr | None = None
+
+    # Where scripts/download_model.py saved the files
+    embedding_model_dir: Path = BACKEND_DIR / ".models" / "bge-m3"
 
     @property
     def master_keys(self) -> list[bytes]:

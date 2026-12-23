@@ -11,18 +11,23 @@ from app.schemas.document import (
     SectionResponse,
 )
 from app.services import documents as service
+from app.services.embeddings import EmbedderDep
 
 router = APIRouter(prefix="/agents/{agent_id}/documents", tags=["documents"])
 
 
 @router.post("", status_code=status.HTTP_201_CREATED)
 async def add_document(
-    agent_id: UUID, file: UploadFile, session: SessionDep, workspace_id: WorkspaceIdDep
+    agent_id: UUID,
+    file: UploadFile,
+    session: SessionDep,
+    embedder: EmbedderDep,
+    workspace_id: WorkspaceIdDep,
 ) -> DocumentResponse:
     """Send a PDF, DOCX, TXT or MD file with up to 10 MB."""
     document = await service.add_document(
         # the type announced by the browser is ignored: anyone can write anything there
-        session, workspace_id, agent_id, file.filename or "", await file.read()
+        session, embedder, workspace_id, agent_id, file.filename or "", await file.read()
     )  # fmt: skip
     return DocumentResponse.model_validate(document)
 
