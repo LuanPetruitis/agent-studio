@@ -7,7 +7,7 @@ import { NewAgent } from "@/components/agents/new-agent";
 import { agent, agentAt, mockApi, validationError } from "@/test-helpers";
 
 const push = vi.fn();
-vi.mock("next/navigation", () => ({ useRouter: () => ({ push }), useParams: () => ({}) }));
+vi.mock("next/navigation", () => ({ useRouter: () => ({ push }) }));
 
 beforeEach(() => push.mockReset());
 afterEach(cleanup);
@@ -166,6 +166,7 @@ test("asks before leaving only when there is something to lose", async () => {
   expect([click(), closeTab()]).toEqual([true, true]);
   confirm.mockReturnValue(true);
   expect(click()).toBe(false);
+  await waitFor(() => expect(field("Tom de voz").value).toBe("Formal"));
 
   link.remove();
   confirm.mockRestore();
@@ -178,6 +179,19 @@ test("an unknown agent has a way back", async () => {
 
   await screen.findByText("Agente não encontrado.");
   expect(screen.getByRole("link", { name: "Ver todos os agentes" })).toBeTruthy();
+});
+
+test("two forms in the same document do not mix their labels", async () => {
+  const { container } = render(
+    <>
+      <NewAgent />
+      <NewAgent />
+    </>,
+  );
+
+  const ids = [...container.querySelectorAll("[id]")].map((element) => element.id);
+  expect(new Set(ids).size).toBe(ids.length);
+  expect(screen.getAllByLabelText("Nome")).toHaveLength(2);
 });
 
 test("keeps a language that is not on the list", async () => {

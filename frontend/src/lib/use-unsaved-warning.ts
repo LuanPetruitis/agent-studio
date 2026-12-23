@@ -1,9 +1,14 @@
-import { useEffect } from "react";
+import { useEffect, useEffectEvent } from "react";
 
 const QUESTION = "Há alterações não salvas. Sair e descartá-las?";
 
-/** Ask before losing what was typed. The browser's back button is not covered. */
-export function useUnsavedWarning(unsaved: boolean) {
+/**
+ * Ask before losing what was typed. onDiscard runs when the person accepts, because the page may
+ * stay alive after they leave. The browser's back button is not covered.
+ */
+export function useUnsavedWarning(unsaved: boolean, onDiscard: () => void) {
+  const discard = useEffectEvent(onDiscard);
+
   useEffect(() => {
     if (!unsaved) return;
 
@@ -18,7 +23,8 @@ export function useUnsavedWarning(unsaved: boolean) {
       const link = (event.target as Element).closest?.("a[href]");
       if (!link || opensElsewhere || link.getAttribute("target") === "_blank") return;
       // The Next.js link respects preventDefault and does not navigate
-      if (!window.confirm(QUESTION)) event.preventDefault();
+      if (window.confirm(QUESTION)) discard();
+      else event.preventDefault();
     }
 
     window.addEventListener("beforeunload", onBeforeUnload);

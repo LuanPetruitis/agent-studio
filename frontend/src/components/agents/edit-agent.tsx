@@ -1,7 +1,6 @@
 "use client";
 
 import Link from "next/link";
-import { useParams } from "next/navigation";
 import { useEffect, useState } from "react";
 
 import { AgentForm } from "@/components/agents/agent-form";
@@ -19,12 +18,6 @@ type State =
   | { kind: "failed" };
 
 let loads = 0;
-
-export function EditAgent() {
-  const { id } = useParams<{ id: string }>();
-  // key: another agent is another screen, with nothing left from the previous one
-  return <AgentEditor key={id} id={id} />;
-}
 
 export function AgentEditor({ id }: { id: string }) {
   const [state, setState] = useState<State>({ kind: "loading" });

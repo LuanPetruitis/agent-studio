@@ -1,6 +1,6 @@
 "use client";
 
-import { type SubmitEvent, type ReactNode, useRef, useState } from "react";
+import { type SubmitEvent, type ReactNode, useId, useRef, useState } from "react";
 
 import { Notice } from "@/components/notice";
 import { Button } from "@/components/ui/button";
@@ -47,10 +47,12 @@ export function AgentForm({ initial, submitLabel, isNew = false, onSave, onReloa
   const [saving, setSaving] = useState(false);
   const [justSaved, setJustSaved] = useState(false);
   const [error, setError] = useState<SaveError | null>(null);
+  // Next.js keeps the previous pages hidden in the document, so fixed ids would repeat
+  const prefix = useId();
   const formRef = useRef<HTMLFormElement>(null);
 
   const changed = !isSame(draft, saved);
-  useUnsavedWarning(changed && !saving);
+  useUnsavedWarning(changed && !saving, () => setDraft(saved));
 
   function change<Field extends keyof AgentDraft>(field: Field, value: AgentDraft[Field]) {
     setDraft((current) => ({ ...current, [field]: value }));
@@ -72,7 +74,7 @@ export function AgentForm({ initial, submitLabel, isNew = false, onSave, onReloa
       if (described.kind === "fields") {
         // Follow the order of the screen, not the order of the answer
         const invalid = [...(formRef.current?.elements ?? [])].find(
-          (element) => element.id in described.fields,
+          (element) => (element as HTMLInputElement).name in described.fields,
         );
         // Disabled elements cannot receive focus: wait until the form is enabled again
         requestAnimationFrame(() => (invalid as HTMLElement | undefined)?.focus());
@@ -92,18 +94,19 @@ export function AgentForm({ initial, submitLabel, isNew = false, onSave, onReloa
   /** Props that connect a control to its label, hint and error. */
   function control(field: keyof AgentDraft) {
     return {
-      id: field,
+      id: `${prefix}-${field}`,
+      name: field,
       "aria-invalid": field in fieldErrors,
-      "aria-describedby": `${field}-help`,
+      "aria-describedby": `${prefix}-${field}-help`,
     };
   }
 
   return (
     // noValidate: the backend owns the rules, and its errors appear next to each field
-    <form ref={formRef} onSubmit={submit} noValidate>
+    <form ref={formRef} onSubmit={submit} noValidate autoComplete="off">
       <fieldset disabled={saving} className="min-w-0 space-y-6">
         <Section title="Identidade" description="Como o agente se apresenta.">
-          <Field id="name" label="Nome" error={fieldErrors.name}>
+          <Field id={`${prefix}-name`} label="Nome" error={fieldErrors.name}>
             <Input
               {...control("name")}
               value={draft.name}
@@ -112,7 +115,7 @@ export function AgentForm({ initial, submitLabel, isNew = false, onSave, onReloa
             />
           </Field>
           <Field
-            id="goal"
+            id={`${prefix}-goal`}
             label="Objetivo"
             hint="Opcional. O que ele ajuda as pessoas a fazer?"
             error={fieldErrors.goal}
@@ -125,7 +128,7 @@ export function AgentForm({ initial, submitLabel, isNew = false, onSave, onReloa
             />
           </Field>
           <div className="grid gap-4 sm:grid-cols-2">
-            <Field id="tone" label="Tom de voz" hint="Opcional." error={fieldErrors.tone}>
+            <Field id={`${prefix}-tone`} label="Tom de voz" hint="Opcional." error={fieldErrors.tone}>
               <Input
                 {...control("tone")}
                 value={draft.tone}
@@ -134,7 +137,7 @@ export function AgentForm({ initial, submitLabel, isNew = false, onSave, onReloa
               />
             </Field>
             <Field
-              id="language"
+              id={`${prefix}-language`}
               label="Idioma"
               hint="Se a pessoa escrever em outro, ele acompanha."
               error={fieldErrors.language}
@@ -158,7 +161,7 @@ export function AgentForm({ initial, submitLabel, isNew = false, onSave, onReloa
             </Field>
           </div>
           <Field
-            id="welcome_message"
+            id={`${prefix}-welcome_message`}
             label="Mensagem de boas-vindas"
             hint="Opcional. Aparece antes de a pessoa escrever."
             error={fieldErrors.welcome_message}
@@ -174,7 +177,7 @@ export function AgentForm({ initial, submitLabel, isNew = false, onSave, onReloa
 
         <Section title="Instruções" description="As regras que ele segue em toda conversa.">
           <Field
-            id="system_prompt"
+            id={`${prefix}-system_prompt`}
             label="Instruções do agente"
             hint="Diga o que fazer, o que nunca fazer e quando chamar uma pessoa."
             error={fieldErrors.system_prompt}
@@ -192,7 +195,7 @@ export function AgentForm({ initial, submitLabel, isNew = false, onSave, onReloa
         </Section>
 
         <Section title="Modelo" description="Quem escreve as respostas, e a que custo.">
-          <Field id="model" label="Modelo" error={fieldErrors.model}>
+          <Field id={`${prefix}-model`} label="Modelo" error={fieldErrors.model}>
             <NativeSelect
               {...control("model")}
               className="w-full"
@@ -207,7 +210,7 @@ export function AgentForm({ initial, submitLabel, isNew = false, onSave, onReloa
             </NativeSelect>
           </Field>
           <div className="grid gap-4 sm:grid-cols-2">
-            <Field id="effort" label="Nível de raciocínio" error={fieldErrors.effort}>
+            <Field id={`${prefix}-effort`} label="Nível de raciocínio" error={fieldErrors.effort}>
               <NativeSelect
                 {...control("effort")}
                 className="w-full"
@@ -222,7 +225,7 @@ export function AgentForm({ initial, submitLabel, isNew = false, onSave, onReloa
               </NativeSelect>
             </Field>
             <Field
-              id="max_tokens"
+              id={`${prefix}-max_tokens`}
               label="Limite da resposta, em tokens"
               hint="Inclui o raciocínio. Um limite baixo corta a resposta."
               error={fieldErrors.max_tokens}
