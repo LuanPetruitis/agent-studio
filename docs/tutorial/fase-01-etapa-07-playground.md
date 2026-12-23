@@ -74,6 +74,14 @@ O evento `error` ganhou um `code`:
 ```json
 {"code": "unavailable", "detail": "The AI provider is busy. Try again in a moment."}
 ```
+
+| Código | Significa | Quem resolve |
+|---|---|---|
+| `not_configured` | falta a chave | você |
+| `unreachable` | a conexão falhou | a rede |
+| `unavailable` | o provedor está sobrecarregado | o tempo |
+| `rejected` | chave inválida, sem saldo ou pedido inválido | você |
+
 A tela escolhe a frase em português pelo código. Comparar o texto em inglês quebraria na primeira
 revisão da frase.
 
@@ -121,6 +129,26 @@ O Next.js mantém as telas anteriores **escondidas na página**. Isso causou doi
 
 Os testes automáticos não pegaram nenhum dos dois, porque montam uma tela por vez.
 
+### 3.7 Um erro real: "o provedor está sobrecarregado"
+
+No primeiro uso, o chat mostrou essa mensagem, e ela estava **errada**. O log dizia só
+`APIConnectionError`: o backend nem chegou ao provedor. A investigação:
+
+1. Um processo novo funcionou e o servidor falhou. Parecia defeito do servidor, mas era sorte.
+2. Medindo muitas conexões, o padrão apareceu: a internet perdia cerca de metade das conexões
+   **IPv4**, para qualquer site. As **IPv6** funcionavam todas.
+3. O Mac prefere IPv6 e não sentia nada. O Docker usa só IPv4 por padrão.
+
+Três correções:
+
+- **IPv6 no Docker** (`enable_ipv6: true` no `docker-compose.yml`). Com os dois caminhos, se um falha a
+  conexão usa o outro.
+- **Um código próprio**, `unreachable`. A mensagem errada mandava esperar o provedor, que estava bem.
+- **A causa no log.** O SDK diz só "Connection error"; `describe_causes` registra o que há por baixo.
+
+A lição: em uma falha intermitente, **um teste que passa não prova nada**. Meça várias vezes e compare
+os caminhos.
+
 ---
 
 ## 4. Como testar
@@ -128,7 +156,7 @@ Os testes automáticos não pegaram nenhum dos dois, porque montam uma tela por 
 ```bash
 make check
 ```
-Esperado: **150 testes no backend** e **52 no frontend**.
+Esperado: **151 testes no backend** e **55 no frontend**.
 
 Na tela, com `make up`, abra um agente em <http://localhost:3000>:
 
@@ -143,6 +171,8 @@ Dezesseis defeitos injetados no chat, todos pegos.
 
 ## 5. Erros comuns / armadilhas
 
+- **`Name or service not known` ao subir, depois de atualizar o projeto.** A rede do Docker mudou e o
+  contêiner antigo perdeu o apelido `db`. Rode `docker compose down` e `make up`. Os dados ficam.
 - **Tratar cada pedaço como um evento.** Funciona na sua máquina e falha na internet.
 - **Mostrar o texto do modelo como HTML.** Um texto malicioso viraria código na página. O React mostra
   como texto, e mantivemos assim.
