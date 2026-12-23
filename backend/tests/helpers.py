@@ -1,3 +1,4 @@
+from decimal import Decimal
 from typing import Any
 
 from httpx import AsyncClient
@@ -16,6 +17,7 @@ class FakeLLM:
             model="claude-opus-5-6",
             input_tokens=100,
             output_tokens=20,
+            cost_usd=Decimal("0.0008"),
         )
 
     async def complete(self, request: LLMRequest) -> LLMResponse:

@@ -1,6 +1,7 @@
 """What the rest of the app knows about an LLM. No provider SDK is imported here."""
 
 from dataclasses import dataclass
+from decimal import Decimal
 from typing import Annotated, Literal, Protocol
 
 from fastapi import Depends, Request
@@ -32,6 +33,8 @@ class LLMResponse:
     model: str
     input_tokens: int
     output_tokens: int
+    # Every attempt, in dollars. None when the price of some model is unknown.
+    cost_usd: Decimal | None
 
 
 class LLMClient(Protocol):

@@ -1,6 +1,7 @@
 """The only module that knows the Anthropic SDK."""
 
 import logging
+from decimal import Decimal
 
 from anthropic import (
     APIConnectionError,
@@ -9,7 +10,7 @@ from anthropic import (
     EnforcedSpendLimitReachedError,
     omit,
 )
-from anthropic.types.beta import BetaMessageParam
+from anthropic.types.beta import BetaMessageParam, BetaUsage
 
 from app.llm.base import (
     ChatMessage,
@@ -19,6 +20,7 @@ from app.llm.base import (
     LLMUnavailableError,
     Outcome,
 )
+from app.llm.pricing import token_cost
 
 logger = logging.getLogger(__name__)
 
@@ -44,6 +46,25 @@ def to_param(message: ChatMessage) -> BetaMessageParam:
     if message.role == "user":
         return {"role": "user", "content": message.text}
     return {"role": "assistant", "content": message.text}
+
+
+def total_cost(model: str, usage: BetaUsage) -> Decimal | None:
+    """Add up every attempt, each at the price of its own model.
+
+    The main numbers of `usage` describe only the attempt that produced the answer. Some
+    refused attempts are free, so the result may be a little above the bill, never below.
+    """
+    attempts = [
+        (attempt.model or model, attempt.input_tokens, attempt.output_tokens)
+        for attempt in usage.iterations or []
+        if attempt.type in ("message", "fallback_message")
+    ]
+    costs = [
+        token_cost(*attempt)
+        for attempt in attempts or [(model, usage.input_tokens, usage.output_tokens)]
+    ]
+    known = [cost for cost in costs if cost is not None]
+    return sum(known, Decimal(0)) if len(known) == len(costs) else None
 
 
 class AnthropicLLM:
@@ -93,6 +114,7 @@ class AnthropicLLM:
             model=message.model,
             input_tokens=message.usage.input_tokens,
             output_tokens=message.usage.output_tokens,
+            cost_usd=total_cost(message.model, message.usage),
         )
 
 

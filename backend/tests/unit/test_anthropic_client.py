@@ -2,6 +2,7 @@
 
 import json
 from collections.abc import Callable
+from decimal import Decimal
 from typing import Any
 
 import httpx2
@@ -47,7 +48,7 @@ START = {
 }  # fmt: skip
 
 
-def answer(stop_reason: str = "end_turn") -> bytes:
+def answer(stop_reason: str = "end_turn", iterations: list[dict[str, Any]] | None = None) -> bytes:
     """A reasoning block followed by a text that arrives in two pieces."""
     return sse(
         START,
@@ -61,7 +62,7 @@ def answer(stop_reason: str = "end_turn") -> bytes:
         {"type": "content_block_delta", "index": 1, "delta": {"type": "text_delta", "text": "bye"}},
         {"type": "content_block_stop", "index": 1},
         {"type": "message_delta", "delta": {"stop_reason": stop_reason, "stop_sequence": None},
-         "usage": {"output_tokens": 34}},
+         "usage": {"output_tokens": 34, "iterations": iterations}},
         {"type": "message_stop"},
     )  # fmt: skip
 
@@ -77,6 +78,42 @@ async def test_joins_the_text_and_hides_the_reasoning() -> None:
     assert response.outcome == "complete"
     assert response.model == "claude-opus-5-6"
     assert (response.input_tokens, response.output_tokens) == (12, 34)
+    assert response.cost_usd == Decimal("0.000728")  # 12 x $4 + 34 x $20, per million
+
+
+def attempt(kind: str, model: str, input_tokens: int, output_tokens: int) -> dict[str, Any]:
+    return {
+        "type": kind, "model": model, "input_tokens": input_tokens,
+        "output_tokens": output_tokens, "cache_read_input_tokens": 0,
+        "cache_creation_input_tokens": 0,
+    }  # fmt: skip
+
+
+async def test_cost_includes_the_attempt_that_was_refused() -> None:
+    body = answer(
+        iterations=[
+            attempt("message", "claude-opus-5-6", 1_000, 100),
+            attempt("fallback_message", "claude-opus-4-8", 12, 34),
+        ]
+    )
+
+    response = await build_llm(lambda _: stream_response(body)).complete(build_request())
+
+    # 1000 x $4 + 100 x $20 of the first model, plus 12 x $5 + 34 x $25 of the second
+    assert response.cost_usd == Decimal("0.00691")
+
+
+async def test_cost_is_unknown_when_one_attempt_has_no_price() -> None:
+    body = answer(
+        iterations=[
+            attempt("message", "claude-opus-5-6", 1_000, 100),
+            attempt("fallback_message", "claude-future", 12, 34),
+        ]
+    )
+
+    response = await build_llm(lambda _: stream_response(body)).complete(build_request())
+
+    assert response.cost_usd is None
 
 
 @pytest.mark.parametrize(
