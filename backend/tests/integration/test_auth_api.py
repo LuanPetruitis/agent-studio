@@ -9,6 +9,7 @@ from httpx import AsyncClient, Response
 from sqlalchemy import text
 
 from app.core.config import get_settings
+from app.core.passwords import verify_password
 from app.models import DEFAULT_WORKSPACE_ID
 
 pytestmark = [
@@ -194,3 +195,33 @@ async def test_the_page_can_send_the_cookie(client: AsyncClient) -> None:
 
     assert response.headers["access-control-allow-origin"] == "http://localhost:3000"
     assert response.headers["access-control-allow-credentials"] == "true"
+
+
+@pytest.mark.parametrize("route", ["/auth/signup", "/auth/login"])
+async def test_half_a_character_in_the_password_is_refused(client: AsyncClient, route: str) -> None:
+    body = r'{"email": "ana@example.com", "password": "correct horse \ud800"}'
+
+    response = await client.post(route, content=body, headers={"Content-Type": "application/json"})
+
+    assert response.status_code == 422
+    assert response.json()["detail"][0]["loc"] == ["body", "password"]
+    assert "correct horse" not in response.text
+
+
+@pytest.mark.parametrize("email", ["ana@example.com", "nobody@example.com"])
+async def test_no_database_connection_is_held_while_the_password_is_checked(
+    app: FastAPI, client: AsyncClient, monkeypatch: pytest.MonkeyPatch, email: str
+) -> None:
+    await client.post("/auth/signup", json=ANA)
+    pool = app.state.session_factory.kw["bind"].pool
+    in_use: list[int] = []
+
+    async def watching(password_hash: str | None, password: str) -> bool:
+        in_use.append(pool.checkedout())
+        return await verify_password(password_hash, password)
+
+    monkeypatch.setattr("app.services.auth.verify_password", watching)
+
+    await client.post("/auth/login", json={**ANA, "email": email})
+
+    assert in_use == [0]

@@ -59,6 +59,8 @@ async def sign_up(session: AsyncSession, email: str, password: str) -> User:
 
 async def check_credentials(session: AsyncSession, email: str, password: str) -> User:
     user = await session.scalar(select(User).where(User.email == email))
+    # Give the connection back: the hash is slow, and many logins at once would take them all
+    await session.commit()
     if not await verify_password(user.password_hash if user else None, password) or user is None:
         raise InvalidCredentialsError
     if needs_new_hash(user.password_hash):
