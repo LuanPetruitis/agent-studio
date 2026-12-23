@@ -41,7 +41,7 @@ Um usuário **sem experiência técnica** consegue, em poucos minutos:
 |---|---|
 | **Identidade** | Nome, avatar, objetivo, tom de voz, idioma, mensagem de boas-vindas |
 | **Prompt** | Editor livre **+ assistente de prompt**: 3–4 perguntas guiadas ("o que o agente faz?", "o que nunca deve fazer?", "quando chamar um humano?") e o sistema gera o prompt |
-| **Base de conhecimento** | Upload de PDF, DOCX, TXT, MD e URL; status do processamento; visualização dos trechos (chunks); reprocessar/excluir |
+| **Base de conhecimento** | Upload de PDF, DOCX, TXT e MD (URL na Fase 3, com a proteção contra SSRF); status do processamento; visualização dos trechos (chunks); reprocessar/excluir |
 | **Ferramentas / APIs** | Nome, descrição (quando usar), URL, método, parâmetros (com tipos), autenticação (header / bearer / query), chave; **importar OpenAPI**; botão "testar chamada" |
 | **Regras** | Responder só com base nos documentos (sim/não), assuntos proibidos, critério de transferência para humano |
 | **Modelo** | Modelo, effort (nível de raciocínio), tamanho máximo de resposta |
@@ -99,8 +99,8 @@ Um usuário **sem experiência técnica** consegue, em poucos minutos:
 └───────┬───────────────────────────────┬──────────────────┘
         │                               │
 ┌───────▼──────────────┐     ┌──────────▼─────────────────┐
-│ Postgres + pgvector   │     │ Worker (fila: arq / Celery │
-│ dados + vetores +     │◄────│  + Redis)                  │
+│ Postgres + pgvector   │     │ Worker (fila no Postgres)  │
+│ dados + vetores +     │◄────│                            │
 │ full-text             │     │ extração → chunking →      │
 └──────────────────────┘     │ embeddings                  │
                              └────────────────────────────┘
@@ -112,9 +112,9 @@ Um usuário **sem experiência técnica** consegue, em poucos minutos:
 | Frontend | Next.js, TypeScript, Tailwind, shadcn/ui | Padrão de mercado |
 | Backend | Python 3.12, FastAPI, SQLAlchemy, Pydantic | Ecossistema de IA é Python |
 | LLM | Interface própria (`LLMClient`) com um adaptador por provedor. Primeiro o Anthropic SDK (`anthropic`), Claude Opus 5.6 como padrão; Haiku 5.5 para tarefas baratas (juiz de eval, classificação) | Tool use, citações, cache de prompt |
-| Embeddings | Voyage AI **ou** modelo local (sentence-transformers / `bge-m3`) | Anthropic não tem embeddings próprios; local = custo zero |
+| Embeddings | Modelo local, escolhido com um teste em português na Etapa 04 da Fase 2 | Não depende da chave de cada usuário; Anthropic não tem embeddings próprios |
 | Vetores | **pgvector** (ver decisão em §8) | Um banco só, transações, busca híbrida |
-| Fila | Redis + arq (ou Celery) | Processamento de documentos fora da requisição |
+| Fila | No próprio Postgres | Processamento de documentos fora da requisição |
 | Extração | `pypdf` / `unstructured` / `python-docx` | PDF, DOCX, HTML |
 | Infra local | Docker Compose | Sobe tudo com um comando |
 | Deploy da demo | Railway / Fly.io / Render + Neon ou Supabase (Postgres com pgvector) | Barato e simples |
@@ -178,7 +178,7 @@ agentes/clientes). Avaliar Row Level Security no Postgres.
 2. **Retrieval**: reescreve a pergunta (opcional) → busca vetorial + full-text filtrada por
    `agent_id` → fusão (Reciprocal Rank Fusion) → rerank (opcional) → top-k.
 3. Monta o contexto: system prompt (estável, **com cache**) + trechos como blocos de
-   documento (com **citações** habilitadas) + histórico + pergunta.
+   documento (com **citações** em um formato nosso, igual nos três provedores) + histórico + pergunta.
 4. Chama o modelo com as ferramentas do agente (streaming).
 5. Se `stop_reason == "tool_use"`: valida input contra o schema → executa no Tool Executor →
    devolve `tool_result` (erros com `is_error: true`) → volta ao passo 4 (limite de iterações).
@@ -278,6 +278,24 @@ O layout vem depois das versões para redesenhar de uma vez todas as telas da fa
 | 07 | Adaptador do Gemini | ✅ |
 | 08 | Escolha de provedor e modelo no agente | ✅ |
 | 09 | Fechamento: revisão e post | ✅ |
+
+### Etapas da Fase 2
+
+| Etapa | Entrega | Status |
+|---|---|---|
+| 01 | Envio de documentos: tabela, API e limites | ✅ |
+| 02 | Extração de texto de PDF, DOCX, TXT e MD | ⏳ |
+| 03 | Divisão em trechos (*chunking*) | ⏳ |
+| 04 | Embeddings, com um teste em português para escolher o modelo | ⏳ |
+| 05 | Processamento em segundo plano, com status | ⏳ |
+| 06 | Busca híbrida: por significado e por palavra | ⏳ |
+| 07 | Medição da busca com perguntas de resposta conhecida | ⏳ |
+| 08 | Resposta com base nos trechos, com citações | ⏳ |
+| 09 | Telas: base de conhecimento e citações clicáveis | ⏳ |
+| 10 | Fechamento: revisão e post | ⏳ |
+
+Decisões aprovadas em 23/12/2026: embeddings locais, fila no Postgres, citações em formato próprio e importação de
+URL só na Fase 3.
 
 ---
 
