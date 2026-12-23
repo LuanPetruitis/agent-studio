@@ -15,3 +15,4 @@ Capítulos de estudo gerados a cada etapa do projeto. Siga na ordem.
 | 0 | 09 | [Revisão da fase](fase-00-etapa-09-revisao.md) | O caminho de uma requisição, autoavaliação, como contar o projeto |
 | 1 | 01 | [Tabelas do agente](fase-01-etapa-01-tabelas-do-agente.md) | Prompt como código, versões imutáveis, chaves compostas e adiadas, revisão de migrations |
 | 1 | 02 | [API de agentes](fase-01-etapa-02-api-de-agentes.md) | REST, camadas, validação, atualização perdida, travas, isolamento |
+| 1 | 03 | [Primeira chamada ao Claude](fase-01-etapa-03-primeira-chamada-ao-claude.md) | Messages API, system prompt, tokens, `stop_reason`, erros, LLM falso nos testes |
