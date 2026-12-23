@@ -64,6 +64,21 @@ async def test_renaming_creates_no_version_and_keeps_the_slug(client: AsyncClien
     assert renamed == {**agent, "name": "New name"}
 
 
+async def test_restoring_an_old_version_creates_a_new_one(client: AsyncClient) -> None:
+    agent = await create_agent(client)
+    url = f"/agents/{agent['id']}"
+    changed = (await client.put(url, json=edit(agent, tone="Formal"))).json()
+
+    # what the screen does to restore: the old configuration, based on the current version
+    old = {**edit(agent), "base_version": changed["current_version"]["number"]}
+    restored = (await client.put(url, json=old)).json()
+
+    assert restored["current_version"]["number"] == 3
+    assert restored["current_version"]["config"] == agent["current_version"]["config"]
+    versions = (await client.get(f"{url}/versions")).json()
+    assert [v["config"]["tone"] for v in versions] == ["", "Formal", ""]
+
+
 async def test_edit_based_on_an_old_version_is_refused(client: AsyncClient) -> None:
     agent = await create_agent(client)
     url = f"/agents/{agent['id']}"
