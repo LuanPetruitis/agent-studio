@@ -153,7 +153,7 @@ async def test_the_text_says_which_page_it_came_from(
 
 async def test_the_document_is_cut_into_chunks(app: FastAPI, client: AsyncClient, url: str) -> None:
     rule = "Small pets are welcome in every room of the house. "
-    content = f"# Rules\n## Pets\n{rule * 40}\n# Hours\nFrom 2 pm."
+    content = f"# Rules\n## Pets\n{rule * 20}\n# Hours\nFrom 2 pm."
     document = (await send(client, url, "rules.md", content.encode())).json()
     await run_worker(app)
 

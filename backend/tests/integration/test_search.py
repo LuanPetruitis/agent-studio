@@ -160,9 +160,9 @@ async def test_a_document_in_the_queue_is_not_found(client: AsyncClient, url: st
 
 
 async def test_the_limits_of_a_search(app: FastAPI, client: AsyncClient, url: str) -> None:
-    await add(app, client, url, *(f"text {i}" for i in range(7)))
+    await add(app, client, url, *(f"text {i}" for i in range(12)))
 
-    assert len(await search(client, url, "text")) == 5
+    assert len(await search(client, url, "text")) == 10
     assert len(await search(client, url, "text", limit=2)) == 2
     for body in ({"question": " "}, {"question": "a", "limit": 21}, {"question": "a" * 10_001}):
         assert (await client.post(f"{url}/search", json=body)).status_code == 422

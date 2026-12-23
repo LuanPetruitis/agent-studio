@@ -46,7 +46,8 @@ class ChunkResponse(BaseModel):
 
 class SearchRequest(BaseModel):
     question: SafeText = Field(pattern=r"\S", max_length=10_000)
-    limit: int = Field(default=5, ge=1, le=20)
+    # Up to 8 thousand characters: the right chunk is often not among the first ones
+    limit: int = Field(default=10, ge=1, le=20)
 
 
 class SearchResult(ChunkResponse):

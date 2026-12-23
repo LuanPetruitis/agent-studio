@@ -11,10 +11,11 @@ from itertools import groupby
 
 from app.services.extraction import Section
 
-# In characters: 300 to 600 tokens in Portuguese.
-# These numbers are a first guess, to be compared when the search can be measured
-MAX_CHARACTERS = 1_600
-OVERLAP_CHARACTERS = 200
+# In characters: 150 to 300 tokens in Portuguese.
+# Measured with evals/measure_search.py: with 1,600, a chunk mixed several subjects and was
+# harder to find. With 400 the result was similar, but each chunk says too little by itself
+MAX_CHARACTERS = 800
+OVERLAP_CHARACTERS = 100
 
 # From the best place to cut to the worst. A piece is only cut again if it is still too big
 SEPARATORS = [
