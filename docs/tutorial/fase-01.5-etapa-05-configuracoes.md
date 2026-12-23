@@ -121,7 +121,7 @@ provedor não aceitou.
 - **Chaves da OpenAI com permissões restritas.** Podem conversar e não listar modelos. Hoje recusamos, com
   uma mensagem que explica o motivo.
 
-**Limite atual:** as conversas ainda usam a chave do servidor. A escolha por agente chega na Etapa 08.
+**Limite nesta etapa:** as conversas ainda usavam a chave do servidor. Isso mudou na Etapa 08.
 
 ---
 

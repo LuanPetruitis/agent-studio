@@ -169,6 +169,8 @@ make check-backend
 ```
 Esperado: **104 testes passando**, sem usar a internet.
 
+> Desde a Etapa 08 da Fase 1.5, a chave é cadastrada na tela **Configurações**, e não mais no `.env`.
+
 Para conversar de verdade:
 
 1. Crie uma chave em <https://platform.claude.com> e defina um limite de gasto baixo.

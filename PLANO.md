@@ -53,8 +53,8 @@ Um usuário **sem experiência técnica** consegue, em poucos minutos:
 - Tela **Configurações → Provedores de IA**: cada usuário cadastra a **própria chave** da
   Anthropic (Claude), OpenAI (ChatGPT) ou Google (Gemini), testa e remove quando quiser.
 - Depois de salva, a chave nunca mais aparece: a tela mostra só os últimos 4 caracteres.
-- No agente, o usuário escolhe provedor e modelo entre os que têm chave cadastrada. As opções
-  (como o effort) variam conforme o modelo.
+- No agente, o usuário escolhe o modelo de qualquer provedor, e a tela avisa quando falta a chave dele.
+  O nível de raciocínio é traduzido para o mais próximo que o modelo aceita.
 - Quem conversa com um agente publicado não precisa de chave: o custo é de quem criou o agente.
 
 ### 2.2 Chat
@@ -201,8 +201,8 @@ agentes/clientes). Avaliar Row Level Security no Postgres.
 - Isolamento entre workspaces/agentes em toda consulta.
 - Chaves de provedor criptografadas no banco, com a chave mestra fora dele; nunca em log, em
   resposta da API ou em mensagem de erro.
-- Com login, a chave do `.env` serve só para desenvolvimento: um usuário sem chave recebe um aviso,
-  e nunca gasta a chave de outra pessoa.
+- O servidor não tem chave de LLM: um usuário sem chave recebe um aviso, e nunca gasta a chave de outra
+  pessoa ([ADR 007](docs/decisoes/007-chave-de-cada-usuario.md)).
 - Rate limit por agente e por conversa.
 - Nada de segredo em log.
 - Limite de custo por conversa.
@@ -276,7 +276,7 @@ O layout vem depois das versões para redesenhar de uma vez todas as telas da fa
 | 05 | Configurações: cadastrar, testar e remover chaves | ✅ |
 | 06 | Adaptador da OpenAI | ✅ |
 | 07 | Adaptador do Gemini | ✅ |
-| 08 | Escolha de provedor e modelo no agente | ⏳ |
+| 08 | Escolha de provedor e modelo no agente | ✅ |
 | 09 | Fechamento: revisão e post | ⏳ |
 
 ---

@@ -159,6 +159,8 @@ make check-backend
 ```
 Esperado: **138 testes passando**.
 
+> Desde a Etapa 08 da Fase 1.5, a chave é cadastrada na tela **Configurações**, e não mais no `.env`.
+
 Para conversar de verdade, com a chave no `.env`, rode `make up` e abra <http://localhost:8000/docs>:
 
 1. Crie um agente com o modelo `claude-haiku-5-5`.

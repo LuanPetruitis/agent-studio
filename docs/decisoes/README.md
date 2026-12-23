@@ -10,3 +10,4 @@ Registros curtos das decisões técnicas: contexto, opções, escolha e consequ�
 | 004 | [Streaming com SSE](004-streaming-com-sse.md) | aceita |
 | 005 | [Sessão no servidor, com cookie](005-sessao-em-cookie.md) | aceita |
 | 006 | [Cofre: chaves criptografadas pela aplicação](006-cofre-de-chaves.md) | aceita |
+| 007 | [Conversas só com a chave do dono do agente](007-chave-de-cada-usuario.md) | aceita |
