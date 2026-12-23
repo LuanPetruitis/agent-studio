@@ -116,7 +116,7 @@ Um usuário **sem experiência técnica** consegue, em poucos minutos:
 | Vetores | **pgvector** (ver decisão em §8) | Um banco só, transações, busca híbrida |
 | Fila | No próprio Postgres | Processamento de documentos fora da requisição |
 | Extração | `pypdf` / `unstructured` / `python-docx` | PDF, DOCX, HTML |
-| OCR | A escolher na Etapa 10 da Fase 2, com um teste em português | PDF escaneado e fotos |
+| OCR | RapidOCR (PP-OCRv6), local, escolhido com um teste em português | PDF escaneado e fotos, sem custo por página |
 | Infra local | Docker Compose | Sobe tudo com um comando |
 | Deploy da demo | Railway / Fly.io / Render + Neon ou Supabase (Postgres com pgvector) | Barato e simples |
 
@@ -293,15 +293,15 @@ O layout vem depois das versões para redesenhar de uma vez todas as telas da fa
 | 07 | Medição da busca com perguntas de resposta conhecida | ✅ |
 | 08 | Resposta com base nos trechos, com citações | ✅ |
 | 09 | Telas: base de conhecimento e citações clicáveis | ✅ |
-| 10 | OCR: ler PDFs escaneados e fotos de documentos (JPG e PNG) | ⏳ |
+| 10 | OCR: ler PDFs escaneados e fotos de documentos (JPG e PNG) | ✅ |
 | 11 | Fechamento: revisão e post | ⏳ |
 
 Decisões aprovadas em 23/12/2026: embeddings locais, fila no Postgres, citações em formato próprio e importação de
 URL só na Fase 3.
 
 O OCR foi incluído a pedido em 23/12/2026. Ele vem depois do processamento em segundo plano (05), porque é lento, e
-da medição da busca (07), para comparar a qualidade com a de um texto digital. Até lá, um PDF sem texto deve
-mostrar um aviso claro, tratado na Etapa 02.
+da medição da busca (07), para comparar a qualidade com a de um texto digital. A escolha
+está na ADR 014.
 
 ---
 

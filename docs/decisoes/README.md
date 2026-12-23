@@ -17,3 +17,4 @@ Registros curtos das decisões técnicas: contexto, opções, escolha e consequ�
 | 011 | [Busca híbrida: significado mais palavras](011-busca-hibrida.md) | aceita |
 | 012 | [Trechos de até 800 caracteres](012-trechos-de-800-caracteres.md) | aceita |
 | 013 | [Citações em formato próprio](013-citacoes-em-formato-proprio.md) | aceita |
+| 014 | [OCR local com RapidOCR](014-ocr-local-com-rapidocr.md) | aceita |
