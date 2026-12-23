@@ -80,5 +80,10 @@ services:
       retries: 6
       start_period: 20s
 
+networks:
+  default:
+    # Docker uses only IPv4 by default. With both, a connection that fails on one uses the other
+    enable_ipv6: true
+
 volumes:
   pgdata:
