@@ -2,6 +2,7 @@ import io
 import zipfile
 
 import pytest
+from PIL import Image
 
 from app.models.document import DocumentKind
 from app.services.files import (
@@ -12,7 +13,7 @@ from app.services.files import (
     clean_name,
     find_kind,
 )
-from tests.helpers import DOCX, PDF
+from tests.helpers import DOCX, PDF, save_image
 
 
 @pytest.mark.parametrize(
@@ -33,7 +34,16 @@ def test_the_name_is_only_something_to_show(sent: str, shown: str) -> None:
 
 
 @pytest.mark.parametrize(
-    ("name", "kind"), [("a.pdf", "pdf"), ("A.B.DOCX", "docx"), ("a.txt", "txt"), ("a.md", "md")]
+    ("name", "kind"),
+    [
+        ("a.pdf", "pdf"),
+        ("A.B.DOCX", "docx"),
+        ("a.txt", "txt"),
+        ("a.md", "md"),
+        ("a.jpg", "jpg"),
+        ("a.JPEG", "jpg"),
+        ("a.png", "png"),
+    ],
 )
 def test_the_extension_decides_the_kind(name: str, kind: str) -> None:
     assert find_kind(name) == kind
@@ -61,6 +71,8 @@ def zip_with(name: str) -> bytes:
         ("txt", "Olá".encode()),
         ("txt", "Olá".encode("cp1252")),  # the old Windows encoding is still text
         ("md", b"# Title"),
+        ("jpg", save_image(Image.new("L", (9, 9)), "JPEG")),
+        ("png", save_image(Image.new("L", (9, 9)))),
     ],
 )
 def test_real_files_are_accepted(kind: DocumentKind, content: bytes) -> None:
@@ -77,6 +89,9 @@ def test_real_files_are_accepted(kind: DocumentKind, content: bytes) -> None:
         ("docx", DOCX[:-30]),  # cut in the middle
         ("txt", b"\x89PNG\x00\x00"),
         ("md", DOCX),
+        ("jpg", save_image(Image.new("L", (9, 9)))),
+        ("png", save_image(Image.new("L", (9, 9)), "JPEG")),
+        ("png", PDF),
     ],
 )
 def test_a_file_that_is_something_else_is_refused(kind: DocumentKind, content: bytes) -> None:

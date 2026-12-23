@@ -70,6 +70,7 @@ async def get_document_text(
     return DocumentTextResponse(
         name=document.name,
         pages_without_text=document.pages_without_text,
+        pages_from_images=document.pages_from_images,
         sections=[SectionResponse(**section) for section in sections],
     )
 

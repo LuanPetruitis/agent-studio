@@ -4,20 +4,20 @@ import zlib
 
 import docx
 import pytest
+from PIL import Image
 from pypdf import PdfReader, PdfWriter
 
 from app.models.document import DocumentKind
 from app.services import extraction
 from app.services.extraction import (
     Extraction,
-    NoTextError,
     ProtectedFileError,
     Section,
     TooComplexError,
     UnreadableFileError,
     extract,
 )
-from tests.helpers import DOCX, build_docx, build_pdf
+from tests.helpers import DOCX, build_docx, build_pdf, save_image
 
 
 def save(document: "docx.document.Document") -> bytes:
@@ -36,13 +36,36 @@ def protect(content: bytes, password: str) -> bytes:
 
 def test_a_pdf_keeps_the_page_numbers() -> None:
     assert extract("pdf", build_pdf("Olá, hóspede", "", "Check-in")) == Extraction(
-        [Section("Olá, hóspede", page=1), Section("Check-in", page=3)], pages_without_text=1
+        [Section("Olá, hóspede", page=1), Section("Check-in", page=3)], pages_to_see=[2]
     )
 
 
-def test_a_scanned_pdf_has_no_text() -> None:
-    with pytest.raises(NoTextError):
-        extract("pdf", build_pdf("", ""))
+def test_images_are_left_for_the_ocr() -> None:
+    assert extract("pdf", build_pdf("", "")) == Extraction([], pages_to_see=[1, 2])
+    assert extract("jpg", b"") == Extraction([], pages_to_see=[1])
+
+
+@pytest.mark.parametrize(
+    ("text", "size", "see"),
+    [
+        ("Scanned with an app", (600, 800), [1]),
+        ("Scanned with an app", (200, 200), []),  # a logo, and not a photo of the page
+        ("The photo is only the background. " * 10, (600, 800), []),
+    ],
+)
+def test_a_stamp_over_a_photo_is_not_the_text_of_the_page(
+    text: str, size: tuple[int, int], see: list[int]
+) -> None:
+    writer = PdfWriter(clone_from=PdfReader(io.BytesIO(build_pdf(text))))
+    photo = Image.new("RGB", size, "white")
+    writer.pages[0].merge_page(PdfReader(io.BytesIO(save_image(photo, "PDF"))).pages[0])
+    file = io.BytesIO()
+    writer.write(file)
+
+    result = extract("pdf", file.getvalue())
+
+    assert result.pages_to_see == see
+    assert result.sections[0].text.startswith(text[:10])
 
 
 def test_only_a_pdf_that_really_needs_the_password_is_refused() -> None:

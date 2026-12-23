@@ -153,6 +153,7 @@ async def _prepare(factory: SessionFactory, embedder: Embedder, job: Job) -> Non
                 reserved_until=None,
                 sections=[asdict(section) for section in extraction.sections],
                 pages_without_text=extraction.pages_without_text,
+                pages_from_images=extraction.pages_from_images,
             )
             .returning(Document.id)
         )

@@ -12,12 +12,14 @@ from typing import Any
 import docx
 from fastapi import FastAPI
 from httpx import AsyncClient, Response
+from PIL import Image, ImageDraw, ImageFont
 from pydantic import SecretStr
 
 from app.llm.base import LLMClient, LLMEvent, LLMRequest, LLMResponse, LLMStarted, TextDelta
 from app.llm.connect import get_connector
 from app.models.provider_key import Provider
 from app.services.embeddings import DIMENSIONS
+from app.services.extraction import UnreadableFileError
 from app.services.processing import process_next
 from app.services.reading import _extract_with_limits
 
@@ -62,6 +64,26 @@ def build_docx(*paragraphs: str) -> bytes:
     return file.getvalue()
 
 
+def draw_paper(*lines: str) -> Image.Image:
+    """A photo of a page, with these lines written on it."""
+    paper = Image.new("RGB", (1000, 1400), "white")
+    pen = ImageDraw.Draw(paper)
+    for number, line in enumerate(lines):
+        pen.text((80, 100 + 60 * number), line, fill="black", font=ImageFont.load_default(30))
+    return paper
+
+
+def save_image(image: Image.Image, format: str = "PNG", **options: Any) -> bytes:
+    file = io.BytesIO()
+    image.save(file, format, **options)
+    return file.getvalue()
+
+
+def build_scan(*papers: Image.Image) -> bytes:
+    """A PDF that only has photos of the pages."""
+    return save_image(papers[0], "PDF", save_all=True, append_images=papers[1:])
+
+
 PDF = build_pdf("Pets are welcome")
 DOCX = build_docx("Pets are welcome")
 
@@ -87,9 +109,17 @@ def crash(*_: object) -> None:
     os._exit(1)
 
 
+def see_only_page_2(_: object, __: object, page: int) -> str:
+    if page == 1:
+        os._exit(1)
+    if page == 3:
+        raise UnreadableFileError
+    return "Seen"
+
+
 def memory_limit_after_reading() -> int:
     _extract_with_limits("txt", b"text")
-    return resource.getrlimit(resource.RLIMIT_AS)[0]
+    return resource.getrlimit(resource.RLIMIT_DATA)[0]
 
 
 class FakeLLM:

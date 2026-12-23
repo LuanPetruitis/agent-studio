@@ -18,7 +18,7 @@ from sqlalchemy.orm import Mapped, mapped_column
 
 from app.models.base import Base
 
-DocumentKind = Literal["pdf", "docx", "txt", "md"]
+DocumentKind = Literal["pdf", "docx", "txt", "md", "jpg", "png"]
 DocumentStatus = Literal["queued", "processing", "ready", "failed"]
 
 
@@ -31,7 +31,7 @@ class Document(Base):
         UniqueConstraint("agent_id", "content_hash", name="uq_documents_agent_id_content_hash"),
         # Target of the composite foreign key in Chunk
         UniqueConstraint("id", "agent_id", name="uq_documents_id_agent_id"),
-        CheckConstraint("kind IN ('pdf', 'docx', 'txt', 'md')", name="kind_allowed"),
+        CheckConstraint("kind IN ('pdf', 'docx', 'txt', 'md', 'jpg', 'png')", name="kind_allowed"),
         CheckConstraint("size_bytes > 0 AND size_bytes = length(content)", name="size_matches"),
         CheckConstraint("length(content_hash) = 32", name="content_hash_length"),
         CheckConstraint(
@@ -70,6 +70,8 @@ class Document(Base):
     sections: Mapped[list[dict[str, Any]] | None] = mapped_column(
         JSONB(none_as_null=True), deferred=True, deferred_raiseload=True
     )
-    # Probably scanned pages: the agent will not know what they say
+    # Empty, or impossible to read: the agent will not know what they say
     pages_without_text: Mapped[int] = mapped_column(server_default="0")
+    # Read by the OCR, which can take one letter or number for another
+    pages_from_images: Mapped[int] = mapped_column(server_default="0")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())

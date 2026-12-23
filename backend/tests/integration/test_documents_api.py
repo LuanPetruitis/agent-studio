@@ -13,7 +13,7 @@ from app.core.body_limit import MAX_FILE_BYTES
 from app.models import Chunk
 from app.services import documents as service
 from app.services.files import check_content
-from tests.helpers import DOCX, PDF, build_pdf, create_agent, run_worker
+from tests.helpers import DOCX, PDF, build_pdf, create_agent, draw_paper, run_worker, save_image
 
 pytestmark = [
     pytest.mark.integration,
@@ -144,11 +144,30 @@ async def test_the_text_says_which_page_it_came_from(
     assert response.json() == {
         "name": "rules.pdf",
         "pages_without_text": 1,
+        "pages_from_images": 0,
         "sections": [
             {"text": "Pets are welcome", "page": 1, "headings": []},
             {"text": "Check-in at 2 pm", "page": 3, "headings": []},
         ],
     }
+
+
+async def test_a_photo_becomes_text_that_can_be_searched(
+    app: FastAPI, client: AsyncClient, url: str
+) -> None:
+    photo = save_image(draw_paper("Check-in at 2 pm"), "JPEG")
+    document = (await send(client, url, "rules.jpeg", photo)).json()
+    await run_worker(app)
+
+    listed = (await client.get(url)).json()[0]
+    chunks = (await client.get(f"{url}/{document['id']}/chunks")).json()
+
+    assert (listed["kind"], listed["status"], listed["pages_from_images"]) == ("jpg", "ready", 1)
+    assert [(chunk["text"], chunk["first_page"]) for chunk in chunks] == [
+        ("Check-in at 2 pm", None)
+    ]
+    # the migration that accepts photos is only undone when there are none
+    await client.delete(f"{url}/{document['id']}")
 
 
 async def test_the_document_is_cut_into_chunks(app: FastAPI, client: AsyncClient, url: str) -> None:
@@ -233,6 +252,7 @@ async def test_no_database_connection_is_held_while_the_file_is_examined(
         "content_hash = 'short'",
         "kind = 'exe'",
         "pages_without_text = NULL",
+        "pages_from_images = NULL",
         "status = 'lost'",
         "status = 'ready'",
         "status = 'failed'",

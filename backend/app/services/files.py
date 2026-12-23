@@ -10,6 +10,7 @@ from app.models.document import DocumentKind
 
 MAX_NAME_LENGTH = 200
 KINDS: tuple[DocumentKind, ...] = get_args(DocumentKind)
+OTHER_EXTENSIONS: dict[str, DocumentKind] = {"jpeg": "jpg"}
 
 
 class UnsupportedFileError(Exception):
@@ -37,6 +38,8 @@ def clean_name(name: str) -> str:
 
 def find_kind(name: str) -> DocumentKind:
     extension = PurePosixPath(name).suffix.lower().removeprefix(".")
+    if extension in OTHER_EXTENSIONS:
+        return OTHER_EXTENSIONS[extension]
     for kind in KINDS:
         if extension == kind:
             return kind
@@ -62,6 +65,10 @@ def check_content(kind: DocumentKind, content: bytes) -> None:
             valid = b"%PDF-" in content[:1024]
         case "docx":
             valid = _is_docx(content)
+        case "jpg":
+            valid = content.startswith(b"\xff\xd8\xff")
+        case "png":
+            valid = content.startswith(b"\x89PNG\r\n\x1a\n")
         case "txt" | "md":
             # Text has no null byte. Images, programs and zips almost always do
             valid = b"\x00" not in content

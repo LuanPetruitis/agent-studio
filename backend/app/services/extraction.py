@@ -10,6 +10,7 @@ from collections.abc import Iterator
 from dataclasses import dataclass, field
 
 import docx
+import pypdfium2
 from docx.table import Table
 from pypdf import PdfReader
 from pypdf.errors import LimitReachedError
@@ -20,6 +21,9 @@ MEGABYTE = 1024 * 1024
 MAX_PAGES = 2_000
 MAX_CHARACTERS = 3_000_000  # about 1,000 pages full of text
 MAX_UNZIPPED_BYTES = 50 * MEGABYTE
+# Apps that scan leave a line of real text, like "Scanned with ...", over the photo of the page
+STAMP_CHARACTERS = 300
+PHOTO_PART = 0.5
 
 MARKDOWN_HEADING = re.compile(r" {0,3}(#{1,6})\s+(.*?)\s*#*\s*")
 CODE_FENCE = re.compile(r" {0,3}(```|~~~)")
@@ -30,7 +34,7 @@ UNSTORABLE = re.compile(r"[\x00\ud800-\udfff]")
 
 
 class NoTextError(Exception):
-    """The file opens, but there is nothing to read. Usually a scanned document."""
+    """The file opens, but there is nothing to read."""
 
 
 class ProtectedFileError(Exception):
@@ -58,7 +62,10 @@ class Section:
 @dataclass(frozen=True)
 class Extraction:
     sections: list[Section]
+    # Only the OCR can say what is written in them. See reading.py
+    pages_to_see: list[int] = field(default_factory=list)
     pages_without_text: int = 0
+    pages_from_images: int = 0
 
 
 def clean(text: str) -> str:
@@ -160,14 +167,29 @@ def extract_pdf(content: bytes) -> Extraction:
         raise TooComplexError
 
     sections: list[Section] = []
-    empty = 0
+    to_see: list[int] = []
     for number, page in enumerate(reader.pages, start=1):
         text = clean(page.extract_text())
         if text.strip():
             sections.append(Section(text, page=number))
-        else:
-            empty += 1
-    return Extraction(sections, pages_without_text=empty)
+        if not text.strip() or (len(text) < STAMP_CHARACTERS and is_photo(content, number)):
+            to_see.append(number)
+    return Extraction(sections, to_see)
+
+
+def is_photo(content: bytes, page_number: int) -> bool:
+    """If one image takes most of the page."""
+    document = pypdfium2.PdfDocument(content)
+    try:
+        page = document[page_number - 1]
+        area = page.get_width() * page.get_height()
+        for item in page.get_objects(filter=[pypdfium2.raw.FPDF_PAGEOBJ_IMAGE]):
+            left, bottom, right, top = item.get_bounds()
+            if (right - left) * (top - bottom) >= PHOTO_PART * area:
+                return True
+        return False
+    finally:
+        document.close()
 
 
 def extract(kind: DocumentKind, content: bytes) -> Extraction:
@@ -182,6 +204,8 @@ def extract(kind: DocumentKind, content: bytes) -> Extraction:
             case "txt":
                 text = clean(decode(content))
                 extraction = Extraction([Section(text)] if text.strip() else [])
+            case "jpg" | "png":
+                extraction = Extraction([], pages_to_see=[1])
     except (ProtectedFileError, TooComplexError):
         raise
     # pypdf has its own limits, for a small file that becomes gigabytes
@@ -191,7 +215,7 @@ def extract(kind: DocumentKind, content: bytes) -> Extraction:
         # The libraries fail in many ways, and the message may contain part of the document
         raise UnreadableFileError(type(error).__name__) from None
 
-    if not extraction.sections:
+    if not extraction.sections and not extraction.pages_to_see:
         raise NoTextError
     if sum(len(section.text) for section in extraction.sections) > MAX_CHARACTERS:
         raise TooComplexError

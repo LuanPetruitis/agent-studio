@@ -18,6 +18,7 @@ class DocumentResponse(BaseModel):
     # Only when it failed
     error: str | None
     pages_without_text: int
+    pages_from_images: int
     created_at: datetime
 
 
@@ -30,6 +31,7 @@ class SectionResponse(BaseModel):
 class DocumentTextResponse(BaseModel):
     name: str
     pages_without_text: int
+    pages_from_images: int
     sections: list[SectionResponse]
 
 
