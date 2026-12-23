@@ -12,6 +12,7 @@ from app.llm.base import LLMDep, LLMError, TextDelta
 from app.models import AgentVersion, Conversation, Message
 from app.schemas.conversation import (
     ConversationResponse,
+    ConversationSummary,
     MessageCreate,
     MessageResponse,
     TextEvent,
@@ -42,6 +43,14 @@ async def start_conversation(
     """Open an empty conversation with the current version of the agent."""
     conversation, version = await service.start_conversation(session, workspace_id, agent_id)
     return to_response(conversation, version, [])
+
+
+@router.get("/conversations")
+async def list_conversations(
+    session: SessionDep, workspace_id: WorkspaceIdDep, agent_id: UUID | None = None
+) -> list[ConversationSummary]:
+    """List the 100 latest conversations, of every agent or of one."""
+    return await service.list_conversations(session, workspace_id, agent_id=agent_id)
 
 
 @router.get("/conversations/{conversation_id}")

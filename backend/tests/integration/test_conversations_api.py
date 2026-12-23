@@ -582,3 +582,68 @@ async def test_the_database_rejects_inconsistent_data(
     with pytest.raises(IntegrityError):
         async with app.state.session_factory.begin() as session:
             await session.execute(text(statement))
+
+
+async def test_list_shows_the_last_used_conversation_first(
+    client: AsyncClient, llm: FakeLLM
+) -> None:
+    agent = await create_agent(client, name="Bia")
+    first, second, empty = [
+        (await client.post(f"/agents/{agent['id']}/conversations")).json()["id"] for _ in range(3)
+    ]
+    await ask(client, f"/conversations/{first}", "First question")
+    await ask(client, f"/conversations/{second}", "x" * 500)
+    answer = await ask(client, f"/conversations/{first}", "Another")
+
+    listed = (await client.get("/conversations", params={"agent_id": agent["id"]})).json()
+
+    assert [item["id"] for item in listed] == [first, second]
+    assert empty not in [item["id"] for item in listed]
+    assert listed[0] == {
+        "id": first,
+        "agent_id": agent["id"],
+        "agent_name": "Bia",
+        "agent_version": 1,
+        "title": "First question",
+        "message_count": 4,
+        "last_message_at": answer["created_at"],
+    }
+    assert listed[1]["title"] == "x" * 120
+
+
+async def test_list_can_have_every_agent_or_only_one(client: AsyncClient, llm: FakeLLM) -> None:
+    one, other = await start(client, name="One"), await start(client, name="Other")
+    await ask(client, one)
+    await ask(client, other)
+
+    everything = (await client.get("/conversations")).json()
+    agent_id = next(item["agent_id"] for item in everything if item["agent_name"] == "One")
+    only_one = (await client.get("/conversations", params={"agent_id": agent_id})).json()
+
+    assert {"One", "Other"} <= {item["agent_name"] for item in everything}
+    assert [item["agent_name"] for item in only_one] == ["One"]
+
+
+async def test_list_has_nothing_from_another_workspace(
+    app: FastAPI, client: AsyncClient, llm: FakeLLM
+) -> None:
+    url = await start(client)
+    await ask(client, url)
+    agent_id = (await client.get(url)).json()["agent_id"]
+    app.dependency_overrides[get_workspace_id] = lambda: uuid4()
+
+    assert (await client.get("/conversations")).json() == []
+    assert (await client.get("/conversations", params={"agent_id": agent_id})).json() == []
+
+
+async def test_list_keeps_conversations_of_archived_agents(
+    client: AsyncClient, llm: FakeLLM
+) -> None:
+    url = await start(client)
+    await ask(client, url)
+    agent_id = (await client.get(url)).json()["agent_id"]
+
+    await client.post(f"/agents/{agent_id}/archive")
+
+    listed = (await client.get("/conversations", params={"agent_id": agent_id})).json()
+    assert len(listed) == 1

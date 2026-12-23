@@ -45,6 +45,19 @@ class ErrorEvent(BaseModel):
     detail: str
 
 
+class ConversationSummary(BaseModel):
+    """List item: enough to recognize the conversation, without its messages."""
+
+    id: UUID
+    agent_id: UUID
+    agent_name: str
+    agent_version: int
+    # Start of the first question
+    title: str
+    message_count: int
+    last_message_at: datetime
+
+
 class ConversationResponse(BaseModel):
     id: UUID
     agent_id: UUID

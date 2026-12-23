@@ -7,7 +7,7 @@ from datetime import datetime, timedelta
 from uuid import UUID, uuid4
 
 from anyio import CancelScope
-from sqlalchemy import func, or_, select, update
+from sqlalchemy import and_, func, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.llm.base import (
@@ -21,12 +21,16 @@ from app.llm.base import (
 )
 from app.models import Agent, AgentVersion, Conversation, Message
 from app.schemas.agent import AgentConfig
+from app.schemas.conversation import ConversationSummary
 from app.services.agents import get_agent
 from app.services.prompt import build_system_prompt
 
 # Older messages stay in the database but are not sent, so the cost per message stops growing.
 # Must be even: messages are saved in pairs and the first one sent must be from the user.
 HISTORY_LIMIT = 40
+
+TITLE_LENGTH = 120
+LIST_LIMIT = 100
 
 # If the server dies while answering, the conversation is free again after this time
 ANSWER_TIMEOUT = timedelta(minutes=15)
@@ -71,6 +75,43 @@ async def get_conversation(
         raise ConversationNotFoundError
     conversation, agent, version = row
     return conversation, agent, version
+
+
+async def list_conversations(
+    session: AsyncSession, workspace_id: UUID, *, agent_id: UUID | None = None
+) -> list[ConversationSummary]:
+    """Return the latest conversations, the most recently used first. Empty ones are left out."""
+    totals = (
+        select(
+            Message.conversation_id,
+            func.count().label("message_count"),
+            func.max(Message.created_at).label("last_message_at"),
+        )
+        .group_by(Message.conversation_id)
+        .subquery()
+    )
+    query = (
+        select(
+            Conversation.id,
+            Conversation.agent_id,
+            Agent.name.label("agent_name"),
+            AgentVersion.number.label("agent_version"),
+            func.left(Message.text, TITLE_LENGTH).label("title"),
+            totals.c.message_count,
+            totals.c.last_message_at,
+        )
+        .join(Agent, Agent.id == Conversation.agent_id)
+        .join(AgentVersion, AgentVersion.id == Conversation.agent_version_id)
+        .join(totals, totals.c.conversation_id == Conversation.id)
+        .join(Message, and_(Message.conversation_id == Conversation.id, Message.position == 1))
+        .where(Agent.workspace_id == workspace_id)
+        .order_by(totals.c.last_message_at.desc(), Conversation.id)
+        .limit(LIST_LIMIT)
+    )
+    if agent_id is not None:
+        query = query.where(Conversation.agent_id == agent_id)
+    rows = await session.execute(query)
+    return [ConversationSummary.model_validate(row._mapping) for row in rows]
 
 
 async def list_messages(
