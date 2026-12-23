@@ -3,6 +3,10 @@
 Sources, both read on 2026-12-23:
 - https://platform.claude.com/docs/en/about-claude/pricing
 - https://developers.openai.com/api/docs/models (one page per model)
+- https://ai.google.dev/gemini-api/docs/pricing (the paid plan: the free one costs nothing)
+
+From 2027-01-12 on, Google also charges for writing the cache of Gemini 4 models: review these
+prices and the Gemini adapter then.
 """
 
 import logging
@@ -50,6 +54,9 @@ PRICES: dict[str, Price] = {
     "gpt-6.3-astra": price("8", "40", cached_input="0.40", cache_write="10"),
     "gpt-6.2-sol": price("2", "10", cached_input="0.10", cache_write="2.50"),
     "gpt-6-luna": price("0.10", "0.50", cached_input="0.01", cache_write="0.125"),
+    "gemini-4-carbon": price("4", "20", cached_input="0.20"),
+    "gemini-4-neon": price("3", "15", cached_input="0.15"),
+    "gemini-helium": price("1.50", "7.50", cached_input="0.075"),
 }
 
 # Above this prompt size the whole request costs more, not only the excess
