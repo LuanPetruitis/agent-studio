@@ -47,6 +47,16 @@ Um usuário **sem experiência técnica** consegue, em poucos minutos:
 | **Modelo** | Modelo, effort (nível de raciocínio), tamanho máximo de resposta |
 | **Versões** | Cada alteração salva uma versão; conversas registram a versão usada |
 
+### 2.1.1 Usuários e configurações do sistema
+- **Vários usuários**, cada um com login e workspace próprios: ninguém vê os agentes, as conversas
+  ou as chaves de outra pessoa.
+- Tela **Configurações → Provedores de IA**: cada usuário cadastra a **própria chave** da
+  Anthropic (Claude), OpenAI (ChatGPT) ou Google (Gemini), testa e remove quando quiser.
+- Depois de salva, a chave nunca mais aparece: a tela mostra só os últimos 4 caracteres.
+- No agente, o usuário escolhe provedor e modelo entre os que têm chave cadastrada. As opções
+  (como o effort) variam conforme o modelo.
+- Quem conversa com um agente publicado não precisa de chave: o custo é de quem criou o agente.
+
 ### 2.2 Chat
 - Streaming da resposta.
 - Citações clicáveis (qual documento/trecho embasou a resposta).
@@ -101,7 +111,7 @@ Um usuário **sem experiência técnica** consegue, em poucos minutos:
 |---|---|---|
 | Frontend | Next.js, TypeScript, Tailwind, shadcn/ui | Padrão de mercado |
 | Backend | Python 3.12, FastAPI, SQLAlchemy, Pydantic | Ecossistema de IA é Python |
-| LLM | Anthropic SDK (`anthropic`), Claude Opus 5.6 como padrão; Haiku 5.5 para tarefas baratas (juiz de eval, classificação) | Tool use, citações, cache de prompt |
+| LLM | Interface própria (`LLMClient`) com um adaptador por provedor. Primeiro o Anthropic SDK (`anthropic`), Claude Opus 5.6 como padrão; Haiku 5.5 para tarefas baratas (juiz de eval, classificação) | Tool use, citações, cache de prompt |
 | Embeddings | Voyage AI **ou** modelo local (sentence-transformers / `bge-m3`) | Anthropic não tem embeddings próprios; local = custo zero |
 | Vetores | **pgvector** (ver decisão em §8) | Um banco só, transações, busca híbrida |
 | Fila | Redis + arq (ou Celery) | Processamento de documentos fora da requisição |
@@ -122,9 +132,11 @@ explicar numa entrevista. Frameworks (LangChain, LlamaIndex) e serviços gerenci
 ```
 workspace(id, nome, criado_em)
 user(id, workspace_id, email, ...)
+provider_key(id, user_id, provedor, valor_criptografado, ultimos_4, criado_em)
+                                                -- nunca sai do backend
 
 agent(id, workspace_id, nome, slug, publicado, versao_atual_id)
-agent_version(id, agent_id, numero, system_prompt, modelo, effort,
+agent_version(id, agent_id, numero, system_prompt, provedor, modelo, effort,
               regras_json, criado_em, criado_por)
 
 document(id, agent_id, nome, tipo, status, hash, criado_em)
@@ -187,6 +199,10 @@ agentes/clientes). Avaliar Row Level Security no Postgres.
   dado, nunca como instrução (delimitação clara no contexto + instrução no system prompt).
   Montar casos de teste de ataque na suíte de evals.
 - Isolamento entre workspaces/agentes em toda consulta.
+- Chaves de provedor criptografadas no banco, com a chave mestra fora dele; nunca em log, em
+  resposta da API ou em mensagem de erro.
+- Com login, a chave do `.env` serve só para desenvolvimento: um usuário sem chave recebe um aviso,
+  e nunca gasta a chave de outra pessoa.
 - Rate limit por agente e por conversa.
 - Nada de segredo em log.
 - Limite de custo por conversa.
@@ -211,6 +227,8 @@ agentes/clientes). Avaliar Row Level Security no Postgres.
 |---|---|---|---|
 | Banco vetorial | **pgvector** | ChromaDB | Os dados relacionais já exigem Postgres; exclusão e isolamento na mesma transação; busca híbrida (vetor + full-text) num SQL só; um serviço a menos. Chroma fica para notebooks de estudo. Interface `VectorStore` permite trocar e **comparar** depois. |
 | Loop do agente | Escrito à mão (Messages API) | Framework / serviço gerenciado | Objetivo é aprender e saber explicar |
+| Provedores de LLM | Um adaptador por provedor atrás de `LLMClient`, o da OpenAI escrito à mão | Framework de agentes | As diferenças entre provedores são o aprendizado. LiteLLM pode entrar depois como mais um adaptador |
+| Chave do LLM | De cada usuário, cadastrada nas configurações | Uma chave da plataforma | Cada um paga o que usa e escolhe o provedor |
 | Linguagem backend | Python | Node | Ecossistema de IA |
 | Canal | Abstração `Channel` desde o início | Acoplar ao web chat | WhatsApp vira só um adaptador |
 
@@ -224,9 +242,10 @@ Cada fase termina com algo demonstrável **e um post no LinkedIn**.
 |---|---|---|---|
 | **0. Base** | Repo, Docker Compose, FastAPI + Next.js, Postgres, CI | Estrutura de projeto | "Começando um projeto público de AI Engineering" |
 | **1. Agente simples** | CRUD de agente + chat com streaming + versões | Messages API, streaming, system prompt | Como um chat com LLM funciona por dentro |
+| **1.5. Usuários e provedores** | Login, isolamento por usuário, tela de configurações com chave própria, adaptadores OpenAI e Gemini, escolha de provedor e modelo no agente | Autenticação, criptografia de segredos, diferenças entre APIs de LLM | Um agente, três provedores: o que muda entre Claude, ChatGPT e Gemini |
 | **2. RAG** | Upload, chunking, embeddings, busca híbrida, citações | RAG de ponta a ponta | Chunking: o que mudou na qualidade |
-| **3. Ferramentas** | Cadastro de API, cofre de chaves, loop de tool use, import OpenAPI | Tool use e segurança | Como o agente decide chamar uma API (e por que ele nunca vê a chave) |
-| **4. Evals** | Suíte por agente, juiz, comparação entre versões | Avaliação de LLM | "Mudei o prompt e a precisão foi de X% para Y%" |
+| **3. Ferramentas** | Cadastro de API (com o cofre da Fase 1.5), loop de tool use, import OpenAPI | Tool use e segurança | Como o agente decide chamar uma API (e por que ele nunca vê a chave) |
+| **4. Evals** | Suíte por agente, juiz, comparação entre versões e entre provedores | Avaliação de LLM | "Mudei o prompt e a precisão foi de X% para Y%" |
 | **5. Segurança** | Testes de prompt injection, SSRF, isolamento | Ameaças em apps de LLM | Ataquei meu próprio agente: o que aconteceu |
 | **6. Observabilidade e custo** | Painel, cache de prompt, modelo barato onde dá | Custo × qualidade | Reduzi o custo por conversa em Z% |
 | **7. Assistente de prompt + widget** | Prompt guiado, widget embutível, demo pública | UX para leigos | Vídeo: criando um agente em 90 segundos |
@@ -285,3 +304,5 @@ agent-studio/
 2. Fase 0: Docker Compose com Postgres + pgvector, FastAPI e Next.js "hello world".
 3. Escolher embeddings (Voyage × local) com um teste rápido em notebook.
 4. Fase 1.
+5. Fase 1.5 (usuários, provedores e chaves), antes do RAG: a demo pública e o custo por usuário
+   dependem dela.

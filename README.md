@@ -18,8 +18,9 @@ sobe documentos, cadastra APIs, testa no playground e acompanha métricas.
 |---|---|---|
 | 0 | Base (monorepo, Docker, FastAPI, Next.js, CI) | ✅ concluída |
 | 1 | Agente simples (chat com streaming) | 🚧 em andamento |
+| 1.5 | Usuários, provedores (Claude, ChatGPT, Gemini) e chaves próprias | ⏳ |
 | 2 | RAG (documentos, busca híbrida, citações) | ⏳ |
-| 3 | Ferramentas (tool use, cofre de chaves) | ⏳ |
+| 3 | Ferramentas (tool use) | ⏳ |
 | 4 | Evals (suíte de testes, LLM-as-judge) | ⏳ |
 | 5 | Segurança (prompt injection, SSRF, isolamento) | ⏳ |
 | 6 | Observabilidade e custo | ⏳ |
