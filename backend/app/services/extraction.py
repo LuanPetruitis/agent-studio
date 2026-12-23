@@ -168,28 +168,37 @@ def extract_pdf(content: bytes) -> Extraction:
 
     sections: list[Section] = []
     to_see: list[int] = []
+    short: list[int] = []
     for number, page in enumerate(reader.pages, start=1):
         text = clean(page.extract_text())
         if text.strip():
             sections.append(Section(text, page=number))
-        if not text.strip() or (len(text) < STAMP_CHARACTERS and is_photo(content, number)):
+        if not text.strip():
             to_see.append(number)
-    return Extraction(sections, to_see)
+        elif len(text) < STAMP_CHARACTERS:
+            short.append(number)
+    return Extraction(sections, sorted(to_see + find_photos(content, short)))
 
 
-def is_photo(content: bytes, page_number: int) -> bool:
-    """If one image takes most of the page."""
+def find_photos(content: bytes, page_numbers: list[int]) -> list[int]:
+    """The pages in which one image takes most of the space."""
+    if not page_numbers:
+        return []
+    # Opened only once: a file can have thousands of short pages
     document = pypdfium2.PdfDocument(content)
     try:
-        page = document[page_number - 1]
-        area = page.get_width() * page.get_height()
-        for item in page.get_objects(filter=[pypdfium2.raw.FPDF_PAGEOBJ_IMAGE]):
-            left, bottom, right, top = item.get_bounds()
-            if (right - left) * (top - bottom) >= PHOTO_PART * area:
-                return True
-        return False
+        return [number for number in page_numbers if is_photo(document[number - 1])]
     finally:
         document.close()
+
+
+def is_photo(page: pypdfium2.PdfPage) -> bool:
+    area = page.get_width() * page.get_height()
+    for item in page.get_objects(filter=[pypdfium2.raw.FPDF_PAGEOBJ_IMAGE]):
+        left, bottom, right, top = item.get_bounds()
+        if (right - left) * (top - bottom) >= PHOTO_PART * area:
+            return True
+    return False
 
 
 def extract(kind: DocumentKind, content: bytes) -> Extraction:

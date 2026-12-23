@@ -22,6 +22,8 @@ from app.services.layout import Line, arrange
 MAX_PIXELS = 3_000_000
 # Larger than the photos of any phone. A small file can declare a gigantic image
 MAX_ORIGINAL_PIXELS = 60_000_000
+# The engine enlarges the shorter side to 736: a strip of 1 x 4,000 would become 2 billion pixels
+MAX_PROPORTION = 8
 # Lines used to know which side of the page is up
 SAMPLE_LINES = 5
 # Less than this makes no difference, and turning an image costs a little sharpness
@@ -78,7 +80,25 @@ def draw_page(content: bytes, page_number: int) -> Image.Image:
         document.close()
 
 
+def _widen(image: Image.Image) -> Image.Image:
+    """Put a strip on a wider white paper, instead of letting it be enlarged."""
+    if min(image.size) * MAX_PROPORTION >= max(image.size):
+        return image
+    # The paper has to respect the limit of pixels too
+    longest = int(math.sqrt(MAX_PIXELS * MAX_PROPORTION))
+    if max(image.size) > longest:
+        scale = longest / max(image.size)
+        image = image.resize(
+            (max(1, round(image.width * scale)), max(1, round(image.height * scale)))
+        )
+    shortest = math.ceil(max(image.size) / MAX_PROPORTION)
+    paper = Image.new("RGB", (max(image.width, shortest), max(image.height, shortest)), "white")
+    paper.paste(image)
+    return paper
+
+
 def read_image(image: Image.Image) -> str:
+    image = _widen(image)
     # Every option each time, because the engine remembers the ones of the last call
     found = _engine()(np.asarray(image), use_det=True, use_cls=False, use_rec=False)
     if found.boxes is None:

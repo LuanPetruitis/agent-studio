@@ -1,10 +1,20 @@
 """These use the real models, which come inside the package."""
 
+from types import SimpleNamespace
+from typing import Any
+
 import pytest
 from PIL import Image, ImageDraw, ImageFont
 
 from app.services import ocr
-from app.services.ocr import MAX_PIXELS, ImageTooLargeError, draw_page, open_image, read_image
+from app.services.ocr import (
+    MAX_PIXELS,
+    ImageTooLargeError,
+    _widen,
+    draw_page,
+    open_image,
+    read_image,
+)
 from tests.helpers import build_pdf, build_scan, draw_paper, save_image
 
 LINES = [
@@ -67,6 +77,38 @@ def test_large_images_are_reduced_and_gigantic_ones_refused(
     monkeypatch.setattr(ocr, "MAX_ORIGINAL_PIXELS", 99)
     with pytest.raises(ImageTooLargeError):
         open_image(save_image(Image.new("L", (10, 10))))
+
+
+@pytest.mark.parametrize("size", [(1, 4000), (30_000, 20), (3, 3000), (1000, 900)])
+def test_a_strip_is_not_enlarged_until_the_memory_ends(size: tuple[int, int]) -> None:
+    paper = _widen(Image.new("RGB", size, "red"))
+
+    # the engine makes the shorter side 736
+    scale = max(1.0, 736 / min(paper.size))
+    assert paper.width * paper.height * scale**2 < 2 * MAX_PIXELS
+    assert paper.getpixel((0, 0)) == (255, 0, 0)
+
+
+def test_the_engine_never_receives_a_strip(monkeypatch: pytest.MonkeyPatch) -> None:
+    received = []
+
+    def engine(pixels: Any, **_: bool) -> Any:
+        received.append(pixels.shape)
+        return SimpleNamespace(boxes=None)
+
+    monkeypatch.setattr(ocr, "_engine", lambda: engine)
+
+    assert read_image(Image.new("RGB", (1, 4000))) == ""
+    assert received == [(4000, 500, 3)]
+
+
+def test_a_strip_of_text_is_read() -> None:
+    strip = draw_paper("Check-in at 2 pm costs R$ 40,00").crop((60, 95, 660, 145))
+
+    text = read_image(strip)
+
+    assert text.startswith("Check-in at 2")
+    assert text.endswith("R$ 40,00")
 
 
 def test_other_formats_are_not_opened() -> None:

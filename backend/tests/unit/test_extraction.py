@@ -48,7 +48,7 @@ def test_images_are_left_for_the_ocr() -> None:
 @pytest.mark.parametrize(
     ("text", "size", "see"),
     [
-        ("Scanned with an app", (600, 800), [1]),
+        ("Scanned with an app", (600, 800), [2]),
         ("Scanned with an app", (200, 200), []),  # a logo, and not a photo of the page
         ("The photo is only the background. " * 10, (600, 800), []),
     ],
@@ -56,16 +56,16 @@ def test_images_are_left_for_the_ocr() -> None:
 def test_a_stamp_over_a_photo_is_not_the_text_of_the_page(
     text: str, size: tuple[int, int], see: list[int]
 ) -> None:
-    writer = PdfWriter(clone_from=PdfReader(io.BytesIO(build_pdf(text))))
+    writer = PdfWriter(clone_from=PdfReader(io.BytesIO(build_pdf("First page", text))))
     photo = Image.new("RGB", size, "white")
-    writer.pages[0].merge_page(PdfReader(io.BytesIO(save_image(photo, "PDF"))).pages[0])
+    writer.pages[1].merge_page(PdfReader(io.BytesIO(save_image(photo, "PDF"))).pages[0])
     file = io.BytesIO()
     writer.write(file)
 
     result = extract("pdf", file.getvalue())
 
     assert result.pages_to_see == see
-    assert result.sections[0].text.startswith(text[:10])
+    assert result.sections[1].text.startswith(text[:10])
 
 
 def test_only_a_pdf_that_really_needs_the_password_is_refused() -> None:
