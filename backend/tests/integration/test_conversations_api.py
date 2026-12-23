@@ -7,6 +7,8 @@ from uuid import UUID, uuid4
 
 import pytest
 import uvicorn
+from alembic import command
+from alembic.config import Config
 from anyio import CancelScope
 from fastapi import FastAPI
 from httpx import AsyncClient
@@ -19,6 +21,7 @@ from app.llm.base import (
     LLMRejectedError,
     LLMRequest,
     LLMResponse,
+    LLMStarted,
     LLMUnavailableError,
     LLMUnreachableError,
     TextDelta,
@@ -362,6 +365,33 @@ async def test_leaving_stops_the_model_and_keeps_what_was_written(
     assert sent(llm.requests[-1]) == [("user", "Hi"), ("assistant", "Hel"), ("user", "Go on")]
 
 
+async def test_a_stopped_answer_may_not_know_its_input_tokens(
+    app: FastAPI, client: AsyncClient, alembic_config: Config
+) -> None:
+    class CountsAtTheEndLLM(FakeLLM):
+        async def stream(self, request: LLMRequest) -> AsyncGenerator[LLMEvent]:
+            yield LLMStarted(model="gpt-6.2-sol", input_tokens=None)
+            yield TextDelta("Hel")
+            await asyncio.sleep(60)
+
+    url = await start(client)
+    async with (
+        app.state.session_factory() as session,
+        service.open_answer(
+            session, CountsAtTheEndLLM(), DEFAULT_WORKSPACE_ID, UUID(url.split("/")[-1]), "Hi"
+        ) as answer,
+    ):
+        await anext(answer.events())
+
+    [_, saved] = (await client.get(url)).json()["messages"]
+    assert (saved["text"], saved["outcome"]) == ("Hel", "stopped")
+    assert saved["input_tokens"] is None  # unknown, not zero
+
+    # going back one migration must work with this row in the table
+    await asyncio.to_thread(command.downgrade, alembic_config, "0007")
+    await asyncio.to_thread(command.upgrade, alembic_config, "head")
+
+
 async def test_leaving_before_the_model_starts_only_frees_the_conversation(
     app: FastAPI, server: AsyncClient, llm: FakeLLM
 ) -> None:
@@ -564,6 +594,8 @@ async def test_another_workspace_cannot_reach_the_conversation(
         "UPDATE messages SET outcome = 'other' WHERE role = 'assistant'",
         # only a stopped answer has an unknown number of tokens
         "UPDATE messages SET output_tokens = NULL WHERE role = 'assistant'",
+        "UPDATE messages SET input_tokens = NULL WHERE role = 'assistant'",
+        "UPDATE messages SET input_tokens = 1 WHERE role = 'user'",
         "UPDATE messages SET outcome = 'stopped' WHERE role = 'assistant'",
         "UPDATE messages SET position = 1",
         "UPDATE messages SET position = position - 1",

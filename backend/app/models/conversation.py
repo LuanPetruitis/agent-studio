@@ -55,11 +55,17 @@ class Message(Base):
         ),
         # num_nulls counts empty columns: all filled for the agent, all empty for the user
         CheckConstraint(
-            "num_nulls(outcome, model, input_tokens, latency_ms) = "
-            "CASE role WHEN 'assistant' THEN 0 ELSE 4 END",
+            "num_nulls(outcome, model, latency_ms) = CASE role WHEN 'assistant' THEN 0 ELSE 3 END",
             name="metrics_match_role",
         ),
-        # The provider reports it only at the end, so a stopped answer does not have it
+        # Some providers report it at the start, others only at the end: a stopped answer may
+        # not have it
+        CheckConstraint(
+            "CASE role WHEN 'assistant' THEN input_tokens IS NOT NULL OR outcome = 'stopped' "
+            "ELSE input_tokens IS NULL END",
+            name="input_tokens_known",
+        ),
+        # Every provider reports it only at the end, so a stopped answer never has it
         CheckConstraint(
             "(output_tokens IS NULL) = (role = 'user' OR outcome = 'stopped')",
             name="output_tokens_known",

@@ -24,6 +24,7 @@ from app.llm.base import (
     LLMUnreachableError,
     Outcome,
     TextDelta,
+    describe_causes,
 )
 from app.llm.pricing import token_cost
 
@@ -51,16 +52,6 @@ def to_param(message: ChatMessage) -> BetaMessageParam:
     if message.role == "user":
         return {"role": "user", "content": message.text}
     return {"role": "assistant", "content": message.text}
-
-
-def describe_causes(error: BaseException) -> str:
-    """List the chain of errors: the SDK says only "Connection error", the reason is below it."""
-    causes: list[str] = []
-    current: BaseException | None = error
-    while current is not None and len(causes) < 6:
-        causes.append(f"{type(current).__name__}({current})")
-        current = current.__cause__ or current.__context__
-    return " <- ".join(causes)
 
 
 def total_cost(model: str, usage: BetaUsage) -> Decimal | None:

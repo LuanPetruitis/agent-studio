@@ -28,7 +28,8 @@ class LLMStarted:
     """The model began to work. Sent again if another model takes over after a refusal."""
 
     model: str
-    input_tokens: int
+    # None when the provider counts them only at the end
+    input_tokens: int | None
 
 
 @dataclass(frozen=True)
@@ -85,6 +86,16 @@ class LLMUnreachableError(LLMUnavailableError):
 
 class LLMRejectedError(LLMError):
     """Permanent until someone fixes it: invalid key, no credits or invalid request."""
+
+
+def describe_causes(error: BaseException) -> str:
+    """List the chain of errors: SDKs say only "Connection error", the reason is below it."""
+    causes: list[str] = []
+    current: BaseException | None = error
+    while current is not None and len(causes) < 6:
+        causes.append(f"{type(current).__name__}({current})")
+        current = current.__cause__ or current.__context__
+    return " <- ".join(causes)
 
 
 class UnconfiguredLLM:
