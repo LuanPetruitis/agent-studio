@@ -18,3 +18,4 @@ Registros curtos das decisões técnicas: contexto, opções, escolha e consequ�
 | 012 | [Trechos de até 800 caracteres](012-trechos-de-800-caracteres.md) | aceita |
 | 013 | [Citações em formato próprio](013-citacoes-em-formato-proprio.md) | aceita |
 | 014 | [OCR local com RapidOCR](014-ocr-local-com-rapidocr.md) | aceita |
+| 015 | [Token preso ao endereço da integração](015-token-preso-ao-endereco.md) | aceita |

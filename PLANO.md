@@ -144,9 +144,10 @@ document(id, agent_id, nome, tipo, status, erro, tentativas, reservado_ate, hash
 chunk(id, document_id, agent_id, ordem, texto, metadados_json,
       embedding vector(1024), palavras text[])
 
-tool(id, agent_id, nome, descricao, metodo, url, parametros_schema_json,
-     auth_tipo, secret_id, ativo)
-secret(id, workspace_id, valor_criptografado)   -- nunca sai do backend
+integration(id, agent_id, nome, endereco, auth_tipo, auth_nome,
+            token_criptografado, ultimos_4)     -- o token nunca sai do backend
+tool(id, agent_id, integration_id, nome, descricao, metodo, caminho,
+     parametros_json, ativo)
 
 conversation(id, agent_id, agent_version_id, canal, externo_id, criado_em)
 message(id, conversation_id, papel, conteudo_json, tokens_in, tokens_out,
@@ -187,7 +188,7 @@ agentes/clientes). Avaliar Row Level Security no Postgres.
 7. Grava mensagem, tokens, custo, latência, chunks usados e chamadas de ferramenta.
 
 ### 5.3 Execução de ferramenta (segurança)
-- A chave fica criptografada em `secret` e é injetada **só no backend**, na hora da chamada.
+- A chave fica criptografada em `integration`, presa ao endereço ([ADR 015](docs/decisoes/015-token-preso-ao-endereco.md)), e é injetada **só no backend**, na hora da chamada.
 - O modelo nunca vê a chave nem a URL completa com credenciais.
 - Allowlist de domínios por ferramenta; bloqueio de IPs internos (proteção contra SSRF).
 - Timeout, tamanho máximo de resposta, resposta truncada/resumida antes de voltar ao modelo.
@@ -308,7 +309,7 @@ está na ADR 014.
 | Etapa | Entrega | Status |
 |---|---|---|
 | 01 | API de demonstração: uma pousada fictícia, com disponibilidade e reservas | ✅ |
-| 02 | Cadastro de ferramentas: tabela, API e token no cofre | ⏳ |
+| 02 | Cadastro de ferramentas: tabela, API e token no cofre | ✅ |
 | 03 | Executor de chamadas, com proteção contra SSRF, tempo e tamanho máximos | ⏳ |
 | 04 | Ciclo do agente com Claude: pedir, executar, devolver, repetir | ⏳ |
 | 05 | O mesmo ciclo com ChatGPT e Gemini | ⏳ |
