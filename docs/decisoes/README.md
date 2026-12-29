@@ -20,3 +20,4 @@ Registros curtos das decisões técnicas: contexto, opções, escolha e consequ�
 | 014 | [OCR local com RapidOCR](014-ocr-local-com-rapidocr.md) | aceita |
 | 015 | [Token preso ao endereço da integração](015-token-preso-ao-endereco.md) | aceita |
 | 016 | [Saída única para endereços de usuários](016-saida-unica-para-enderecos-de-usuarios.md) | aceita |
+| 017 | [Ciclo do agente próprio](017-ciclo-do-agente-proprio.md) | aceita |
