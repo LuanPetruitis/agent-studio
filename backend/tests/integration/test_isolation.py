@@ -77,6 +77,7 @@ async def test_every_private_route_requires_an_account(app: FastAPI, client: Asy
     for method, path in routes:
         url = path.replace("{agent_id}", str(uuid4())).replace("{conversation_id}", str(uuid4()))
         url = url.replace("{provider}", "openai").replace("{document_id}", str(uuid4()))
+        url = url.replace("{integration_id}", str(uuid4())).replace("{tool_id}", str(uuid4()))
         for cookies in ({}, {"Cookie": "session=invented"}):
             response = await client.request(method, url, json={"text": "Hi"}, headers=cookies)
             assert response.status_code == 401, (method, path)
@@ -98,7 +99,20 @@ async def test_one_user_cannot_reach_anything_of_another(
     documents = f"/agents/{agent['id']}/documents"
     sent = await client.post(documents, files={"file": ("secret.pdf", PDF)})
     document_id = sent.json()["id"]
-    before = await everything(client) + [(await client.get(documents)).json()]
+    integrations, tools = f"/agents/{agent['id']}/integrations", f"/agents/{agent['id']}/tools"
+    integration = {"name": "Inn", "base_url": "https://inn.example.com", "auth_kind": "none"}
+    integration_id = (await client.post(integrations, json=integration)).json()["id"]
+    tool = {
+        "integration_id": integration_id,
+        "name": "list_rooms",
+        "description": "Lists the rooms.",
+        "path": "/rooms",
+        "parameters": [],
+    }
+    tool_id = (await client.post(tools, json=tool)).json()["id"]
+    lists = [documents, integrations, tools]
+    before = await everything(client) + [(await client.get(url)).json() for url in lists]
+    assert all(before[-3:])
     calls = len(llm.requests)
     bodies: dict[tuple[str, str], Any] = {
         ("PUT", "/agents/{agent_id}"): {
@@ -108,6 +122,10 @@ async def test_one_user_cannot_reach_anything_of_another(
         },
         ("POST", "/conversations/{conversation_id}/messages"): {"text": "Hi"},
         ("POST", "/agents/{agent_id}/documents/search"): {"question": "Pets"},
+        ("POST", "/agents/{agent_id}/integrations"): integration,
+        ("PUT", "/agents/{agent_id}/integrations/{integration_id}"): integration,
+        ("POST", "/agents/{agent_id}/tools"): tool,
+        ("PUT", "/agents/{agent_id}/tools/{tool_id}"): tool,
     }
 
     tried = 0
@@ -117,7 +135,11 @@ async def test_one_user_cannot_reach_anything_of_another(
         if "{" not in path or path.startswith("/provider-keys"):
             continue
         url = path.format(
-            agent_id=agent["id"], conversation_id=conversation_id, document_id=document_id
+            agent_id=agent["id"],
+            conversation_id=conversation_id,
+            document_id=document_id,
+            integration_id=integration_id,
+            tool_id=tool_id,
         )
         if (method, path) == ("POST", "/agents/{agent_id}/documents"):
             response = await other_client.post(url, files={"file": ("mine.pdf", PDF)})
@@ -127,12 +149,12 @@ async def test_one_user_cannot_reach_anything_of_another(
         assert response.status_code == 404, (method, path)
         tried += 1
 
-    assert tried >= 14
+    assert tried >= 22
     assert (await other_client.get("/agents")).json() == []
     assert (await other_client.get("/conversations")).json() == []
     params = {"agent_id": agent["id"]}
     assert (await other_client.get("/conversations", params=params)).json() == []
-    assert await everything(client) + [(await client.get(documents)).json()] == before
+    assert await everything(client) + [(await client.get(url)).json() for url in lists] == before
     assert len(llm.requests) == calls
 
 

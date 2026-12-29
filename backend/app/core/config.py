@@ -36,8 +36,16 @@ class Settings(BaseSettings):
     # keep the old one after a comma, so what is already saved can still be read
     vault_keys: SecretStr | None = None
 
+    # The fictional inn of demo-apis/. Inside docker compose it has another address
+    demo_api_url: str = "http://localhost:8200"
+
     # Where scripts/download_model.py saved the files
     embedding_model_dir: Path = BACKEND_DIR / ".models" / "bge-m3"
+
+    @property
+    def demo_api_origin(self) -> str | None:
+        """The only address inside our own network that agents may call, and never in production."""
+        return self.demo_api_url.rstrip("/") if self.environment == "development" else None
 
     @property
     def master_keys(self) -> list[bytes]:

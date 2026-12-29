@@ -15,6 +15,7 @@ from app.llm.key_check import (
     ProviderUnavailableError,
 )
 from app.schemas.conversation import ErrorEvent
+from app.services.addresses import InsecureAddressError, InvalidAddressError
 from app.services.agents import AgentNotFoundError, VersionConflictError
 from app.services.auth import EmailTakenError, InvalidCredentialsError
 from app.services.conversations import (
@@ -31,7 +32,14 @@ from app.services.documents import (
     TooManyDocumentsError,
 )
 from app.services.files import EmptyFileError, UnsupportedFileError, WrongContentError
+from app.services.integrations import (
+    IntegrationNotFoundError,
+    InvalidTokenError,
+    TokenRequiredError,
+    TooManyIntegrationsError,
+)
 from app.services.provider_keys import InvalidKeyFormatError, KeyNotFoundError
+from app.services.tools import DuplicateToolNameError, ToolNotFoundError, TooManyToolsError
 
 # Problems with a provider key: status, code for the screen and explanation.
 # A refused key is not a 401: that one means that the user has to sign in again.
@@ -74,6 +82,36 @@ FILE_ERRORS: dict[type[Exception], tuple[int, str, str]] = {
     ),
     NotReadYetError: (409, "not_read_yet", "The document is not ready."),
     TooManyDocumentsError: (409, "too_many_documents", "The agent has too many documents."),
+}
+
+
+# Problems with an integration or a tool: status, code for the screen and explanation
+TOOL_ERRORS: dict[type[Exception], tuple[int, str, str]] = {
+    InvalidAddressError: (
+        422,
+        "invalid_address",
+        "Use only the address of the API, such as https://api.example.com/v1.",
+    ),
+    InsecureAddressError: (422, "insecure_address", "The address must begin with https://."),
+    InvalidTokenError: (422, "invalid_token", "This does not look like a token."),
+    TokenRequiredError: (
+        422,
+        "token_required",
+        "Type the token. A saved one is not sent to another address.",
+    ),
+    TooManyIntegrationsError: (
+        409,
+        "too_many_integrations",
+        "The agent has too many integrations.",
+    ),
+    TooManyToolsError: (409, "too_many_tools", "The agent has too many tools."),
+    DuplicateToolNameError: (
+        409,
+        "duplicate_tool_name",
+        "The agent already has a tool with this name.",
+    ),
+    IntegrationNotFoundError: (404, "integration_not_found", "Integration not found."),
+    ToolNotFoundError: (404, "tool_not_found", "Tool not found."),
 }
 
 
@@ -168,6 +206,11 @@ async def file_error(_: Request, exc: Exception) -> JSONResponse:
     return JSONResponse({"code": code, "detail": detail}, status_code)
 
 
+async def tool_error(_: Request, exc: Exception) -> JSONResponse:
+    status_code, code, detail = TOOL_ERRORS[type(exc)]
+    return JSONResponse({"code": code, "detail": detail}, status_code)
+
+
 async def duplicate_document(_: Request, exc: Exception) -> JSONResponse:
     assert isinstance(exc, DuplicateDocumentError)
     return JSONResponse(
@@ -222,3 +265,5 @@ def register_error_handlers(app: FastAPI) -> None:
         app.add_exception_handler(error, key_error)
     for error in FILE_ERRORS:
         app.add_exception_handler(error, file_error)
+    for error in TOOL_ERRORS:
+        app.add_exception_handler(error, tool_error)

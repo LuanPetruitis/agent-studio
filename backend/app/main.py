@@ -5,7 +5,16 @@ import httpx2
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from app.api import agents, auth, conversations, documents, health, provider_keys
+from app.api import (
+    agents,
+    auth,
+    conversations,
+    documents,
+    health,
+    integrations,
+    provider_keys,
+    tools,
+)
 from app.api.errors import register_error_handlers
 from app.core.body_limit import BodyLimitMiddleware
 from app.core.config import get_settings
@@ -51,5 +60,7 @@ def create_app() -> FastAPI:
     app.include_router(agents.router)
     app.include_router(conversations.router)
     app.include_router(documents.router)
+    app.include_router(integrations.router)
+    app.include_router(tools.router)
     app.include_router(provider_keys.router)
     return app
