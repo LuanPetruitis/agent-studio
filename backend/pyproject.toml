@@ -28,6 +28,7 @@ dependencies = [
     "rapidocr>=3.10.1",
     "sqlalchemy[asyncio]>=2.1.10",
     "tokenizers>=1.0.0",
+    "tzdata>=2026.1",
     "uvicorn[standard]>=0.58.0",
     "watchfiles>=1.0",
 ]

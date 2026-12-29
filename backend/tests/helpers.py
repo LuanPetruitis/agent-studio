@@ -1,3 +1,4 @@
+import asyncio
 import io
 import json
 import os
@@ -15,7 +16,17 @@ from httpx import AsyncClient, Response
 from PIL import Image, ImageDraw, ImageFont
 from pydantic import SecretStr
 
-from app.llm.base import LLMClient, LLMEvent, LLMRequest, LLMResponse, LLMStarted, TextDelta
+from app.core.config import get_settings
+from app.core.outbound import create_outbound, get_outbound
+from app.llm.base import (
+    LLMClient,
+    LLMEvent,
+    LLMRequest,
+    LLMResponse,
+    LLMStarted,
+    TextDelta,
+    ToolCall,
+)
 from app.llm.connect import get_connector
 from app.models.provider_key import Provider
 from app.services.embeddings import DIMENSIONS
@@ -128,6 +139,8 @@ class FakeLLM:
     def __init__(self) -> None:
         self.requests: list[LLMRequest] = []
         self.pieces = ["Hel", "lo!"]
+        # What to answer before the result, in order: one for each request
+        self.script: list[LLMResponse] = []
         self.result: LLMResponse | Exception = LLMResponse(
             text="Hello!",
             outcome="complete",
@@ -140,6 +153,12 @@ class FakeLLM:
     async def stream(self, request: LLMRequest) -> AsyncGenerator[LLMEvent]:
         self.requests.append(request)
         yield LLMStarted(model="claude-opus-5-6", input_tokens=100)
+        if self.script:
+            step = self.script.pop(0)
+            if step.text:
+                yield TextDelta(step.text)
+            yield step
+            return
         for piece in self.pieces:
             yield TextDelta(piece)
         if isinstance(self.result, Exception):
@@ -184,3 +203,43 @@ def parse_events(response: Response) -> list[tuple[str, dict[str, Any]]]:
         fields = dict(line.split(": ", 1) for line in block.split("\n"))
         events.append((fields["event"], json.loads(fields["data"])))
     return events
+
+
+def asks_for(*calls: tuple[str, dict[str, Any]], text: str = "") -> LLMResponse:
+    """The model stops to wait for these tools."""
+    return LLMResponse(
+        text=text,
+        outcome="complete",
+        model="claude-opus-5-6",
+        input_tokens=100,
+        output_tokens=20,
+        cost_usd=Decimal("0.0008"),
+        calls=[ToolCall(f"call_{i}", *call) for i, call in enumerate(calls)],
+        turn=["opaque", *calls],
+    )
+
+
+@asynccontextmanager
+async def outside_api(app: FastAPI, answer: bytes) -> AsyncIterator[tuple[str, list[str]]]:
+    """A server on this machine, in the place of the demo API, which is the only one allowed."""
+    requests: list[str] = []
+
+    async def handle(reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
+        requests.append((await reader.readuntil(b"\r\n\r\n")).decode())
+        # While the API works, no connection to the database is waiting for it
+        requests.append(str(app.state.session_factory.kw["bind"].pool.checkedout()))
+        writer.write(answer)
+        await writer.drain()
+        writer.close()
+
+    server = await asyncio.start_server(handle, "127.0.0.1", 0)
+    origin = f"http://127.0.0.1:{server.sockets[0].getsockname()[1]}"
+    settings = get_settings().model_copy(update={"demo_api_url": origin})
+    app.dependency_overrides[get_settings] = lambda: settings
+    pool = create_outbound(settings)
+    app.dependency_overrides[get_outbound] = lambda: pool
+    try:
+        yield origin, requests
+    finally:
+        await pool.aclose()
+        server.close()

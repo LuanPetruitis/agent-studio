@@ -20,11 +20,11 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.outbound import BlockedAddressError
 from app.core.vault import Vault
-from app.models import Tool
-from app.schemas.tool import PLACE, ToolOutcome, ToolParameter, ToolResult
+from app.models import Integration, Tool
+from app.schemas.tool import PLACE, ToolDefinition, ToolOutcome, ToolParameter, ToolResult
 from app.services.agents import get_agent
 from app.services.integrations import open_integration
-from app.services.tools import ToolNotFoundError
+from app.services.tools import ToolNotFoundError, define
 
 # For the whole call: an API that sends one byte per second never exceeds a limit per read
 TIMEOUT = 15.0
@@ -44,6 +44,7 @@ ENCODINGS = {"iso-8859-1": "cp1252", "latin-1": "cp1252", "windows-1252": "cp125
 class ReadyTool:
     """All that a call needs, already read from the database."""
 
+    definition: ToolDefinition
     method: str
     base_url: str
     path: str
@@ -67,7 +68,29 @@ async def prepare_tool(
         raise ToolNotFoundError
     integration, token = await open_integration(session, vault, agent_id, tool.integration_id)
     await session.close()
+    return _get_ready(tool, integration, token)
+
+
+async def prepare_tools(session: AsyncSession, vault: Vault, agent_id: UUID) -> list[ReadyTool]:
+    """Every enabled tool. For callers that already checked who owns the agent."""
+    tools = await session.scalars(
+        # Always in the same order: the provider can reuse a request that begins the same
+        select(Tool).where(Tool.agent_id == agent_id, Tool.enabled).order_by(Tool.name)
+    )
+    opened: dict[UUID, tuple[Integration, SecretStr | None]] = {}
+    ready = []
+    for tool in list(tools):
+        if tool.integration_id not in opened:
+            opened[tool.integration_id] = await open_integration(
+                session, vault, agent_id, tool.integration_id
+            )
+        ready.append(_get_ready(tool, *opened[tool.integration_id]))
+    return ready
+
+
+def _get_ready(tool: Tool, integration: Integration, token: SecretStr | None) -> ReadyTool:
     return ReadyTool(
+        definition=define(tool),
         method=tool.method,
         base_url=integration.base_url,
         path=tool.path,

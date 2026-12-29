@@ -1,11 +1,12 @@
 from datetime import datetime
 from decimal import Decimal
-from typing import Annotated, Literal
+from typing import Annotated, Any, Literal
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, PlainSerializer
 
 from app.schemas.agent import SafeText
+from app.schemas.tool import ToolOutcome
 
 # Travels as text, because a JavaScript number would lose precision. Always eight digits:
 # the default would write very small costs as 5.6E-7.
@@ -31,6 +32,19 @@ class SourceResponse(BaseModel):
     last_page: int | None
 
 
+class ToolCallResponse(BaseModel):
+    """A call that the agent made before answering. The address and the token are not here."""
+
+    # The tool may not exist anymore
+    name: str
+    arguments: dict[str, Any]
+    outcome: ToolOutcome
+    status: int | None
+    # Only the beginning of what the model read
+    text: str
+    duration_ms: int
+
+
 class MessageResponse(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
@@ -47,10 +61,15 @@ class MessageResponse(BaseModel):
     latency_ms: int | None
     first_text_ms: int | None
     sources: list[SourceResponse]
+    tool_calls: list[ToolCallResponse]
 
 
 class TextEvent(BaseModel):
     text: str
+
+
+class ToolEvent(BaseModel):
+    name: str
 
 
 class ErrorEvent(BaseModel):

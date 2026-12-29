@@ -74,6 +74,9 @@ class Message(Base):
             name="output_tokens_known",
         ),
         CheckConstraint("role = 'assistant' OR sources = '[]'", name="sources_only_from_agent"),
+        CheckConstraint(
+            "role = 'assistant' OR tool_calls = '[]'", name="tool_calls_only_from_agent"
+        ),
     )
 
     id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid4)
@@ -93,4 +96,6 @@ class Message(Base):
     first_text_ms: Mapped[int | None]
     # A copy of the excerpts that the answer cites: the document may be deleted or sent again
     sources: Mapped[list[dict[str, Any]]] = mapped_column(JSONB, server_default="[]")
+    # What the agent asked to other systems before answering, in order
+    tool_calls: Mapped[list[dict[str, Any]]] = mapped_column(JSONB, server_default="[]")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())

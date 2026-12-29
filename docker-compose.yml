@@ -54,6 +54,7 @@ services:
       VAULT_KEYS: ${VAULT_KEYS:-}
       # the only internal address that agents may call, and only in development
       DEMO_API_URL: http://demo-apis:8000
+      TIMEZONE: ${TIMEZONE:-America/Sao_Paulo}
     ports:
       - "127.0.0.1:${BACKEND_PORT:-8000}:8000"
     volumes:

@@ -5,17 +5,19 @@ from collections.abc import AsyncGenerator, AsyncIterator
 from contextlib import asynccontextmanager
 from dataclasses import asdict
 from datetime import datetime, timedelta
+from typing import Any
 from uuid import UUID, uuid4
 
+import httpcore2
 from anyio import CancelScope
 from sqlalchemy import and_, func, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.config import Settings
 from app.core.vault import Vault
 from app.llm.base import (
     ChatMessage,
     LLMClient,
-    LLMEvent,
     LLMRequest,
     LLMResponse,
     LLMStarted,
@@ -27,6 +29,8 @@ from app.models import Agent, AgentVersion, Conversation, Message
 from app.models.provider_key import Provider
 from app.schemas.agent import AgentConfig
 from app.schemas.conversation import ConversationSummary
+from app.schemas.tool import ToolResult
+from app.services.agent_loop import AgentEvent, RunTool, ToolFinished, ToolStarted, run_agent
 from app.services.agents import get_agent
 from app.services.embeddings import Embedder
 from app.services.prompt import build_system_prompt
@@ -38,12 +42,19 @@ from app.services.sources import (
     find_sources,
     remove_citations,
 )
+from app.services.tool_calls import call_tool, prepare_tools
 
 # Older messages stay in the database but are not sent, so the cost per message stops growing.
 # Must be even: messages are saved in pairs and the first one sent must be from the user.
 HISTORY_LIMIT = 40
 
 TITLE_LENGTH = 120
+
+# Of each result, to show later what the agent read. The model read all of it
+SAVED_RESULT_LENGTH = 2_000
+
+# The other adapters learn it in the next step
+PROVIDERS_WITH_TOOLS: set[Provider] = {"anthropic"}
 LIST_LIMIT = 100
 
 # If the server dies while answering, the conversation is free again after this time
@@ -210,6 +221,19 @@ async def save_turn(session: AsyncSession, question: Message, answer: Message) -
     session.add_all([question, answer])
 
 
+def make_storable(value: Any) -> Any:
+    """What a model wrote may have characters that Postgres refuses, and would lose the answer."""
+    match value:
+        case str():
+            return value.replace("\x00", "").encode("utf-8", "replace").decode()
+        case dict():
+            return {make_storable(key): make_storable(item) for key, item in value.items()}
+        case list():
+            return [make_storable(item) for item in value]
+        case _:
+            return value
+
+
 class Answer:
     """One answer being written. Create it with open_answer, which always calls finish."""
 
@@ -220,22 +244,25 @@ class Answer:
         self._conversation_id = conversation_id
         self._claimed_at = claimed_at
         self._question = question
-        self._stream: AsyncGenerator[LLMEvent] | None = None
+        self._stream: AsyncGenerator[AgentEvent] | None = None
         # From here, because the person also waits for the search
         self._start = time.perf_counter()
         self._sources: list[Source] = []
+        self._tool_calls: list[dict[str, Any]] = []
         self._started: LLMStarted | None = None
         self._text = ""
         self._first_text_ms: int | None = None
         self._failed = False
         self._closed = False
 
-    def start(self, llm: LLMClient, request: LLMRequest, sources: list[Source]) -> None:
+    def start(
+        self, llm: LLMClient, request: LLMRequest, sources: list[Source], run: RunTool
+    ) -> None:
         self._sources = sources
-        self._stream = llm.stream(request)
+        self._stream = run_agent(llm, request, run)
 
-    async def events(self) -> AsyncGenerator[TextDelta | Message]:
-        """Yield each piece of text and, at the end, the saved message."""
+    async def events(self) -> AsyncGenerator[TextDelta | ToolStarted | Message]:
+        """Yield each piece of text, each call and, at the end, the saved message."""
         assert self._stream is not None
         try:
             async for event in self._stream:
@@ -247,6 +274,19 @@ class Answer:
                             self._first_text_ms = self._elapsed_ms()
                         self._text += event.text
                         yield event
+                    case ToolStarted():
+                        yield event
+                    case ToolFinished(name, arguments, result):
+                        self._tool_calls.append(
+                            {
+                                "name": make_storable(name),
+                                "arguments": make_storable(arguments),
+                                "outcome": result.outcome,
+                                "status": result.status,
+                                "text": result.text[:SAVED_RESULT_LENGTH],
+                                "duration_ms": result.duration_ms,
+                            }
+                        )
                     case LLMResponse():
                         # Shielded: leaving the page now must not lose a complete answer
                         with CancelScope(shield=True):
@@ -291,6 +331,7 @@ class Answer:
             answer.text, self._sources, finished=answer.outcome == "complete"
         )
         answer.sources = [{**asdict(s), "document_id": str(s.document_id)} for s in cited]
+        answer.tool_calls = self._tool_calls
         question = Message(
             id=uuid4(),
             conversation_id=self._conversation_id,
@@ -314,6 +355,8 @@ async def open_answer(
     vault: Vault,
     connect: Connector,
     embedder: Embedder,
+    outbound: httpcore2.AsyncConnectionPool,
+    settings: Settings,
     workspace_id: UUID,
     conversation_id: UUID,
     text: str,
@@ -344,6 +387,24 @@ async def open_answer(
                 text,
                 history[-2].text if history else None,
             )
+            tools = (
+                await prepare_tools(session, vault, agent.id)
+                if provider in PROVIDERS_WITH_TOOLS
+                else []
+            )
+            by_name = {tool.definition.name: tool for tool in tools}
+
+            async def run(name: str, arguments: dict[str, Any]) -> ToolResult:
+                if name not in by_name:
+                    text = "There is no such tool."
+                    return ToolResult(outcome="invalid_arguments", status=None, text=text)
+                return await call_tool(outbound, by_name[name], arguments)
+
+            question = build_question(text, sources)
+            if tools:
+                # With the question and not in the system prompt, which must not change every day
+                today = datetime.now(settings.timezone).strftime("%A, %Y-%m-%d")
+                question = f"<today>{today}</today>\n\n{question}"
             # Give the connection back before the slow part: the answer may take a minute, and a
             # few simultaneous chats would leave the whole API without database connections
             await session.close()
@@ -351,15 +412,16 @@ async def open_answer(
                 llm,
                 LLMRequest(
                     model=config.model,
-                    system=build_system_prompt(agent.name, config, has_documents=bool(sources)),
-                    messages=[
-                        *history,
-                        ChatMessage(role="user", text=build_question(text, sources)),
-                    ],
+                    system=build_system_prompt(
+                        agent.name, config, has_documents=bool(sources), has_tools=bool(tools)
+                    ),
+                    messages=[*history, ChatMessage(role="user", text=question)],
                     effort=config.effort,
                     max_tokens=config.max_tokens,
+                    tools=[tool.definition for tool in tools],
                 ),
                 sources,
+                run,
             )
             yield answer
         finally:

@@ -104,9 +104,9 @@ def direct_answer(
     """Without HTTP in the middle, to cancel at an exact moment."""
     use_llm(app, llm)
     connect = app.dependency_overrides[get_connector]()
-    return service.open_answer(
-        session, create_vault(get_settings()), connect, FakeEmbedder(), *args
-    )
+    settings = get_settings()
+    vault, outbound = create_vault(settings), app.state.outbound
+    return service.open_answer(session, vault, connect, FakeEmbedder(), outbound, settings, *args)
 
 
 async def ask(client: AsyncClient, url: str, text: str = "Hi") -> dict[str, Any]:

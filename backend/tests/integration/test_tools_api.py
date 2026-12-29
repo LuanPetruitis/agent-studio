@@ -1,6 +1,4 @@
 import asyncio
-from collections.abc import AsyncIterator
-from contextlib import asynccontextmanager
 from typing import Any
 from uuid import UUID, uuid4
 
@@ -11,10 +9,9 @@ from sqlalchemy import text
 from sqlalchemy.exc import IntegrityError
 
 from app.core.config import get_settings
-from app.core.outbound import create_outbound, get_outbound
 from app.core.vault import UnreadableSecretError, create_vault
 from app.services.integrations import open_integration
-from tests.helpers import create_agent
+from tests.helpers import create_agent, outside_api
 
 pytestmark = [
     pytest.mark.integration,
@@ -360,32 +357,6 @@ async def test_the_limits_hold_even_when_sent_together(
 async def test_an_unknown_agent_has_no_tools(client: AsyncClient) -> None:
     for resource in ("tools", "integrations"):
         assert (await client.get(f"/agents/{uuid4()}/{resource}")).status_code == 404
-
-
-@asynccontextmanager
-async def outside_api(app: FastAPI, answer: bytes) -> AsyncIterator[tuple[str, list[str]]]:
-    """A server on this machine, in the place of the demo API, which is the only one allowed."""
-    requests: list[str] = []
-
-    async def handle(reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
-        requests.append((await reader.readuntil(b"\r\n\r\n")).decode())
-        # While the API works, no connection to the database is waiting for it
-        requests.append(str(app.state.session_factory.kw["bind"].pool.checkedout()))
-        writer.write(answer)
-        await writer.drain()
-        writer.close()
-
-    server = await asyncio.start_server(handle, "127.0.0.1", 0)
-    origin = f"http://127.0.0.1:{server.sockets[0].getsockname()[1]}"
-    settings = get_settings().model_copy(update={"demo_api_url": origin})
-    app.dependency_overrides[get_settings] = lambda: settings
-    pool = create_outbound(settings)
-    app.dependency_overrides[get_outbound] = lambda: pool
-    try:
-        yield origin, requests
-    finally:
-        await pool.aclose()
-        server.close()
 
 
 async def test_calling_a_tool_uses_the_saved_token(

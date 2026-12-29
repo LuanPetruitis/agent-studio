@@ -10,7 +10,7 @@ from pydantic import SecretStr
 
 from app.core.config import get_settings
 from app.core.outbound import create_outbound
-from app.schemas.tool import ToolParameter
+from app.schemas.tool import ToolDefinition, ToolParameter
 from app.services import tool_calls
 from app.services.tool_calls import (
     MAX_BYTES,
@@ -41,7 +41,8 @@ def parameter(name: str = "value", type: str = "string", **changes: Any) -> Tool
 def ready(*parameters: ToolParameter, path: str = "/items", **changes: Any) -> ReadyTool:
     values: dict[str, Any] = {"auth_kind": "none", "auth_name": None, "token": None, **changes}
     base_url = values.pop("base_url", "https://api.example.com/v1")
-    return ReadyTool("GET", base_url, path, list(parameters), **values)
+    definition = ToolDefinition(name="items", description="x", input_schema={})
+    return ReadyTool(definition, "GET", base_url, path, list(parameters), **values)
 
 
 # --- What the model filled in ---

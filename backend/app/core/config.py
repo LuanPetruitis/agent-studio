@@ -3,6 +3,7 @@ import binascii
 from functools import lru_cache
 from pathlib import Path
 from typing import Annotated, Literal
+from zoneinfo import ZoneInfo
 
 from pydantic import Field, PostgresDsn, SecretStr, field_validator
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
@@ -38,6 +39,9 @@ class Settings(BaseSettings):
 
     # The fictional inn of demo-apis/. Inside docker compose it has another address
     demo_api_url: str = "http://localhost:8200"
+
+    # Where "today" is, for the agents. One for the whole installation, for now
+    timezone: ZoneInfo = ZoneInfo("America/Sao_Paulo")
 
     # Where scripts/download_model.py saved the files
     embedding_model_dir: Path = BACKEND_DIR / ".models" / "bge-m3"

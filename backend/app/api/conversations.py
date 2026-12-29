@@ -6,7 +6,9 @@ from fastapi import APIRouter, Depends, status
 from fastapi.sse import EventSourceResponse, ServerSentEvent
 
 from app.api.errors import to_error_event
+from app.api.integrations import SettingsDep
 from app.core.database import SessionDep
+from app.core.outbound import OutboundDep
 from app.core.vault import VaultDep
 from app.core.workspace import WorkspaceIdDep
 from app.llm.base import LLMError, TextDelta
@@ -18,8 +20,10 @@ from app.schemas.conversation import (
     MessageCreate,
     MessageResponse,
     TextEvent,
+    ToolEvent,
 )
 from app.services import conversations as service
+from app.services.agent_loop import ToolStarted
 from app.services.conversations import Answer
 from app.services.embeddings import EmbedderDep
 
@@ -76,13 +80,23 @@ async def open_answer(
     vault: VaultDep,
     connect: ConnectorDep,
     embedder: EmbedderDep,
+    outbound: OutboundDep,
+    settings: SettingsDep,
 ) -> AsyncIterator[Answer]:
     """Check everything before the first byte, while a 404 or a 409 is still possible.
 
     It is a dependency because FastAPI always runs its end, even if the user leaves.
     """
     async with service.open_answer(
-        session, vault, connect, embedder, workspace_id, conversation_id, data.text
+        session,
+        vault,
+        connect,
+        embedder,
+        outbound,
+        settings,
+        workspace_id,
+        conversation_id,
+        data.text,
     ) as answer:
         yield answer
 
@@ -93,13 +107,15 @@ async def send_message(
 ) -> AsyncIterator[ServerSentEvent]:
     """Send a message and stream the answer. Costs money: it calls the real model.
 
-    Events: `text` for each piece, then `done` with the saved message, whose text replaces
-    the pieces, or `error`. Closing the connection stops the answer.
+    Events: `text` for each piece and `tool` for each call, then `done` with the saved message,
+    whose text replaces the pieces, or `error`. Closing the connection stops the answer.
     """
     try:
         async for event in answer.events():
             if isinstance(event, TextDelta):
                 yield ServerSentEvent(event="text", data=TextEvent(text=event.text))
+            elif isinstance(event, ToolStarted):
+                yield ServerSentEvent(event="tool", data=ToolEvent(name=event.name))
             else:
                 yield ServerSentEvent(event="done", data=MessageResponse.model_validate(event))
     except LLMError as exc:
