@@ -116,9 +116,8 @@ make up
 cd backend && uv run pytest tests/unit/test_agent_loop.py tests/integration/test_agent_tools.py
 ```
 
-Para ver com o modelo de verdade, você precisa de uma chave da Anthropic em **Configurações** e de uma ferramenta cadastrada. A tela de
-cadastro chega na etapa 06. Até lá, use `http://localhost:8000/docs`, com a API da pousada (`http://demo-apis:8000`, token
-`demo-token`), e pergunte no chat: *"Tem quarto livre de 10 a 12 de janeiro para duas pessoas?"*
+Para ver com o modelo de verdade, você precisa de uma chave da Anthropic em **Configurações** e de uma ferramenta cadastrada. Cadastre pela
+[tela da etapa 06](fase-03-etapa-06-telas-de-ferramentas.md) e pergunte no chat: *"Tem quarto livre de 10 a 12 de janeiro para duas pessoas?"*
 
 ---
 
