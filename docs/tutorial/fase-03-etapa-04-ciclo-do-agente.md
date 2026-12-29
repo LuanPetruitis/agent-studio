@@ -7,7 +7,7 @@ Ligar o modelo ao executor da etapa 03. Agora o agente decide sozinho quando con
 **O que você vai aprender:** o que separa um chatbot de um agente, por que o modelo nunca executa nada, e como impedir que o laço
 rode (e cobre) para sempre.
 
-Por enquanto só com modelos Claude. ChatGPT e Gemini entram na etapa 05, e a tela que mostra as chamadas na etapa 07.
+Aqui só com modelos Claude. ChatGPT e Gemini entram na [etapa 05](fase-03-etapa-05-ferramentas-chatgpt-gemini.md), e a tela que mostra as chamadas na etapa 07.
 
 ---
 

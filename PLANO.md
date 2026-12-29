@@ -312,7 +312,7 @@ está na ADR 014.
 | 02 | Cadastro de ferramentas: tabela, API e token no cofre | ✅ |
 | 03 | Executor de chamadas, com proteção contra SSRF, tempo e tamanho máximos | ✅ |
 | 04 | Ciclo do agente com Claude: pedir, executar, devolver, repetir | ✅ |
-| 05 | O mesmo ciclo com ChatGPT e Gemini | ⏳ |
+| 05 | O mesmo ciclo com ChatGPT e Gemini | ✅ |
 | 06 | Telas: cadastrar uma ferramenta e testar a chamada | ⏳ |
 | 07 | Chat: mostrar a ferramenta usada, os dados enviados e as falhas | ⏳ |
 | 08 | Confirmação antes de ações que alteram dados | ⏳ |
