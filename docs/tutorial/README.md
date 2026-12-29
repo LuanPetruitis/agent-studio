@@ -46,3 +46,4 @@ Capítulos de estudo gerados a cada etapa do projeto. Siga na ordem.
 | 2 | 11 | [Revisão da fase](fase-02-etapa-11-revisao.md) | Os dois caminhos do RAG, onde nasce uma resposta errada, busca com OCR, roteiro de entrevista |
 | 3 | 01 | [API de demonstração](fase-03-etapa-01-api-de-demonstracao.md) | O que é uma ferramenta, uma API lida por um modelo, gabarito previsível, reservas simultâneas |
 | 3 | 02 | [Cadastro de ferramentas](fase-03-etapa-02-cadastro-de-ferramentas.md) | JSON Schema, descrições para o modelo, token preso ao endereço |
+| 3 | 03 | [O executor de chamadas](fase-03-etapa-03-executor-de-chamadas.md) | SSRF, DNS rebinding, validar o que o modelo escreve, limites de tempo e tamanho |
