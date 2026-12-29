@@ -3,14 +3,19 @@
 import logging
 from collections.abc import AsyncGenerator
 from decimal import Decimal
-from typing import Literal
+from typing import Any, Literal
 
 import httpx2
 from google import genai
 
 # The SDK has no public place for these errors yet
 from google.genai._interactions import APIConnectionError, APIError
-from google.genai.interactions import Interaction, InteractionSseEventInteraction, StepParam
+from google.genai.interactions import (
+    GenerationConfigParam,
+    Interaction,
+    InteractionSseEventInteraction,
+    StepParam,
+)
 from google.genai.types import HttpOptions, HttpRetryOptions
 
 from app.llm.base import (
@@ -25,7 +30,9 @@ from app.llm.base import (
     LLMUnreachableError,
     Outcome,
     TextDelta,
+    ToolCall,
     describe_causes,
+    parse_arguments,
 )
 from app.llm.pricing import token_cost
 
@@ -63,7 +70,11 @@ TEMPORARY_CODES = {
 # Same status of "too fast" (429), but it only comes back the next day
 DAILY_QUOTA_CODE = "quota_exceeded"
 
-OUTCOMES: dict[str, Outcome] = {"completed": "complete", "incomplete": "truncated"}
+OUTCOMES: dict[str, Outcome] = {
+    "completed": "complete",
+    "requires_action": "complete",  # it waits for the tools
+    "incomplete": "truncated",
+}
 
 Level = Literal["low", "medium", "high", "xhigh"]
 
@@ -75,11 +86,81 @@ def thinking_level(request: LLMRequest) -> Level:
     return request.effort
 
 
+def generation_config(request: LLMRequest) -> GenerationConfigParam:
+    config: GenerationConfigParam = {
+        "thinking_level": thinking_level(request),
+        "max_output_tokens": request.max_tokens,
+    }
+    if request.tools and not request.may_call_tools:
+        config["tool_choice"] = "none"
+    return config
+
+
 def to_param(message: ChatMessage) -> StepParam:
     # two branches because the SDK has one type per kind of step
     if message.role == "user":
         return {"type": "user_input", "content": [{"type": "text", "text": message.text}]}
     return {"type": "model_output", "content": [{"type": "text", "text": message.text}]}
+
+
+def build_input(request: LLMRequest) -> list[StepParam]:
+    steps = [to_param(message) for message in request.messages]
+    for tool_round in request.rounds:
+        steps.extend(tool_round.turn)
+        names = {step["id"]: step["name"] for step in tool_round.turn if is_call(step)}
+        for answer in tool_round.answers:
+            steps.append(
+                {
+                    "type": "function_result",
+                    "call_id": answer.call_id,
+                    "name": names[answer.call_id],
+                    "result": [{"type": "text", "text": answer.text}],
+                    "is_error": answer.failed,
+                }
+            )
+    return steps
+
+
+def is_call(step: dict[str, Any]) -> bool:
+    return bool(step["type"] == "function_call")
+
+
+class TurnBuilder:
+    """Joins the pieces of the stream into the steps that Google wants back.
+
+    A stream never brings the steps ready. They must return as they came, so what we do not know
+    is kept too, like the signature that comes with a call and is not in the documentation.
+    """
+
+    def __init__(self) -> None:
+        self._steps: dict[int, dict[str, Any]] = {}
+        self._arguments: dict[int, str] = {}
+
+    def start(self, index: int, step: Any) -> None:
+        self._steps[index] = step.model_dump(mode="json", by_alias=True, exclude_unset=True)
+
+    def add(self, index: int, delta: Any) -> None:
+        step = self._steps.get(index)
+        if step is None:
+            return
+        match delta.type:
+            case "text":
+                content = step.setdefault("content", [])
+                if not content:
+                    content.append({"type": "text", "text": ""})
+                content[-1]["text"] += delta.text
+            case "thought_signature":
+                step["signature"] = delta.signature
+            case "thought_summary" if delta.content is not None:
+                summary = delta.content.model_dump(mode="json", by_alias=True, exclude_unset=True)
+                step.setdefault("summary", []).append(summary)
+            case "arguments_delta":
+                self._arguments[index] = self._arguments.get(index, "") + (delta.arguments or "")
+
+    def build(self) -> list[dict[str, Any]]:
+        for index, text in self._arguments.items():
+            self._steps[index]["arguments"] = parse_arguments(text)
+        return list(self._steps.values())
 
 
 def error_code(body: object) -> str | None:
@@ -119,11 +200,19 @@ def refusal(model: str) -> LLMResponse:
     )  # fmt: skip
 
 
-def to_response(final: InteractionSseEventInteraction, model: str, text: str) -> LLMResponse:
+def to_response(
+    final: InteractionSseEventInteraction, model: str, text: str, turn: list[dict[str, Any]]
+) -> LLMResponse:
     outcome = OUTCOMES.get(final.status)
     usage = final.usage
     if outcome is None or usage is None or usage.total_input_tokens is None:
         logger.error("LLM answer ended with status %s", final.status)
+        raise LLMUnavailableError
+    calls = [
+        ToolCall(step["id"], step["name"], step["arguments"]) for step in turn if is_call(step)
+    ]
+    if final.status == "requires_action" and not calls:
+        logger.error("LLM answer waits for tools, but asked for none")
         raise LLMUnavailableError
     # Google counts the reasoning apart, but charges it as output, like the others
     output_tokens = (usage.total_output_tokens or 0) + (usage.total_thought_tokens or 0)
@@ -143,6 +232,9 @@ def to_response(final: InteractionSseEventInteraction, model: str, text: str) ->
         input_tokens=usage.total_input_tokens,
         output_tokens=output_tokens,
         cost_usd=cost,
+        # In an incomplete answer, the last call may be cut in the middle
+        calls=calls if outcome == "complete" else [],
+        turn=turn,
     )
 
 
@@ -153,16 +245,24 @@ class GeminiLLM:
     async def stream(self, request: LLMRequest) -> AsyncGenerator[LLMEvent]:
         model = request.model
         text = ""
+        turn = TurnBuilder()
         final: InteractionSseEventInteraction | None = None
         try:
             stream = await self._client.aio.interactions.create(
                 model=request.model,
                 system_instruction=request.system,
-                input=[to_param(message) for message in request.messages],
-                generation_config={
-                    "thinking_level": thinking_level(request),
-                    "max_output_tokens": request.max_tokens,
-                },
+                input=build_input(request),
+                generation_config=generation_config(request),
+                tools=[
+                    {
+                        "type": "function",
+                        "name": tool.name,
+                        "description": tool.description,
+                        "parameters": tool.input_schema,
+                    }
+                    for tool in request.tools
+                ]
+                or None,
                 # By default Google keeps the conversation. We send the whole history every
                 # time, so it does not need to.
                 store=False,
@@ -174,7 +274,10 @@ class GeminiLLM:
                     if event.event_type == "interaction.created":
                         model = event.interaction.model or model
                         yield LLMStarted(model, input_tokens=None)
+                    elif event.event_type == "step.start":
+                        turn.start(event.index, event.step)
                     elif event.event_type == "step.delta":
+                        turn.add(event.index, event.delta)
                         # Only the answer: the reasoning arrives in other kinds of delta
                         if event.delta.type == "text":
                             text += event.delta.text
@@ -207,7 +310,7 @@ class GeminiLLM:
             # The connection was closed politely, but before the end of the answer
             logger.warning("LLM stream ended without a final event")
             raise LLMUnavailableError
-        yield to_response(final, model, text)
+        yield to_response(final, model, text, turn.build())
 
 
 def create_gemini_client(api_key: str) -> genai.Client:

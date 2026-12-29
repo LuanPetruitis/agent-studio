@@ -24,8 +24,12 @@ from app.llm.base import (
     LLMUnavailableError,
     LLMUnreachableError,
     TextDelta,
+    ToolAnswer,
+    ToolCall,
+    ToolRound,
 )
 from app.llm.gemini_client import GeminiLLM, create_gemini_client
+from app.schemas.tool import ToolDefinition
 
 Handler = Callable[[httpx2.Request], httpx2.Response]
 
@@ -400,3 +404,118 @@ async def test_the_client_is_patient_but_not_forever(monkeypatch: pytest.MonkeyP
 
     assert len(timeouts) == 3
     assert (timeouts[0]["connect"], timeouts[0]["read"]) == (10, 300)
+
+
+SCHEMA = {"type": "object", "properties": {"day": {"type": "string"}}, "required": []}
+WITH_TOOLS = replace(
+    REQUEST,
+    tools=[ToolDefinition(name="rooms", description="Lists the rooms.", input_schema=SCHEMA)],
+)
+
+
+def step(index: int, start: dict[str, Any], *deltas: dict[str, Any]) -> list[dict[str, Any]]:
+    return [
+        {"event_type": "step.start", "index": index, "step": start},
+        *({"event_type": "step.delta", "index": index, "delta": item} for item in deltas),
+        {"event_type": "step.stop", "index": index},
+    ]
+
+
+def call(index: int, call_id: str, *pieces: str, **fields: Any) -> list[dict[str, Any]]:
+    start = {"type": "function_call", "id": call_id, "name": "rooms", "arguments": {}, **fields}
+    return step(index, start, *({"type": "arguments_delta", "arguments": p} for p in pieces))
+
+
+async def body_sent(request: LLMRequest) -> dict[str, Any]:
+    bodies: list[dict[str, Any]] = []
+
+    def handler(received: httpx2.Request) -> httpx2.Response:
+        bodies.append(json.loads(received.content))
+        return stream_response(sse(CREATED, finished()))
+
+    await read_answer(build_llm(handler), request)
+    return bodies[0]
+
+
+async def test_a_turn_with_calls_is_rebuilt_and_goes_back_whole() -> None:
+    summary = {"type": "text", "text": "private"}
+    text = [{"type": "text", "text": piece} for piece in ("Let me ", "see.")]
+    llm = answering(
+        CREATED,
+        *step(0, {"type": "thought", "signature": ""},
+              {"type": "thought_summary", "content": summary},
+              {"type": "thought_signature", "signature": "encrypted"}),
+        *step(1, {"type": "model_output"}, *text),
+        # The signature of a call is not in the documentation, only in an example
+        *call(2, "a", '{"day": "20', '27-01-10"}', signature="of the call"),
+        *call(3, "b"),
+        finished("requires_action"),
+    )  # fmt: skip
+
+    response = await read_answer(llm, WITH_TOOLS)
+
+    assert (response.outcome, response.text) == ("complete", "Let me see.")
+    assert response.calls == [
+        ToolCall("a", "rooms", {"day": "2027-01-10"}),
+        ToolCall("b", "rooms", {}),
+    ]
+
+    answers = [ToolAnswer("a", "Two rooms", failed=False), ToolAnswer("b", "Which?", failed=True)]
+    sent = await body_sent(replace(WITH_TOOLS, rounds=[ToolRound(response.turn, answers)]))
+    before = await body_sent(WITH_TOOLS)
+    assert sent["tools"] == [
+        {
+            "type": "function", "name": "rooms", "description": "Lists the rooms.",
+            "parameters": SCHEMA,
+        }
+    ]  # fmt: skip
+    assert "tool_choice" not in sent["generation_config"]
+    assert sent["input"] == [
+        *before["input"],
+        {"type": "thought", "signature": "encrypted", "summary": [summary]},
+        {"type": "model_output", "content": [{"type": "text", "text": "Let me see."}]},
+        {"type": "function_call", "id": "a", "name": "rooms",
+         "arguments": {"day": "2027-01-10"}, "signature": "of the call"},
+        {"type": "function_call", "id": "b", "name": "rooms", "arguments": {}},
+        {"type": "function_result", "call_id": "a", "name": "rooms", "is_error": False,
+         "result": [{"type": "text", "text": "Two rooms"}]},
+        {"type": "function_result", "call_id": "b", "name": "rooms", "is_error": True,
+         "result": [{"type": "text", "text": "Which?"}]},
+    ]  # fmt: skip
+
+
+async def test_the_arguments_may_come_ready() -> None:
+    llm = answering(CREATED, *call(0, "a", arguments={"day": "x"}), finished("requires_action"))
+
+    assert (await read_answer(llm, WITH_TOOLS)).calls == [ToolCall("a", "rooms", {"day": "x"})]
+
+
+async def test_arguments_that_are_not_json_do_not_break_the_answer() -> None:
+    llm = answering(CREATED, *call(0, "a", '{"day": '), finished("requires_action"))
+
+    response = await read_answer(llm, WITH_TOOLS)
+
+    assert response.calls == [ToolCall("a", "rooms", {"not_a_json_object": '{"day": '})]
+    assert response.turn[0]["arguments"] == response.calls[0].arguments
+
+
+async def test_the_last_request_keeps_the_tools_but_forbids_calling() -> None:
+    sent = await body_sent(replace(WITH_TOOLS, may_call_tools=False))
+
+    assert (sent["generation_config"]["tool_choice"], len(sent["tools"])) == ("none", 1)
+    without = await body_sent(replace(REQUEST, may_call_tools=False))
+    assert "tools" not in without
+    assert "tool_choice" not in without["generation_config"]
+
+
+async def test_a_call_that_may_be_incomplete_is_not_made() -> None:
+    llm = answering(CREATED, *call(0, "a", '{"day": "2027'), finished("incomplete"))
+
+    response = await read_answer(llm, WITH_TOOLS)
+
+    assert (response.outcome, response.calls) == ("truncated", [])
+
+
+async def test_waiting_for_nothing_is_a_failure() -> None:
+    with pytest.raises(LLMUnavailableError):
+        await read_answer(answering(CREATED, finished("requires_action")), WITH_TOOLS)
