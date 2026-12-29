@@ -303,6 +303,33 @@ O OCR foi incluído a pedido em 23/12/2026. Ele vem depois do processamento em s
 da medição da busca (07), para comparar a qualidade com a de um texto digital. A escolha
 está na ADR 014.
 
+### Etapas da Fase 3
+
+| Etapa | Entrega | Status |
+|---|---|---|
+| 01 | API de demonstração: uma pousada fictícia, com disponibilidade e reservas | ✅ |
+| 02 | Cadastro de ferramentas: tabela, API e token no cofre | ⏳ |
+| 03 | Executor de chamadas, com proteção contra SSRF, tempo e tamanho máximos | ⏳ |
+| 04 | Ciclo do agente com Claude: pedir, executar, devolver, repetir | ⏳ |
+| 05 | O mesmo ciclo com ChatGPT e Gemini | ⏳ |
+| 06 | Telas: cadastrar uma ferramenta e testar a chamada | ⏳ |
+| 07 | Chat: mostrar a ferramenta usada, os dados enviados e as falhas | ⏳ |
+| 08 | Confirmação antes de ações que alteram dados | ⏳ |
+| 09 | Importar OpenAPI | ⏳ |
+| 10 | Importar uma página da web como documento | ⏳ |
+| 11 | Fechamento: revisão e post | ⏳ |
+
+Decisões aprovadas em 29/12/2026:
+
+1. **Só consultas (GET) até a etapa 08.** Ações que alteram dados chegam junto com o botão de confirmar.
+2. **Endereço fixo no cadastro.** O modelo preenche só os parâmetros e não escolhe para onde a chamada vai.
+3. **Endereços internos bloqueados.** A única exceção é a API de demonstração, e só em desenvolvimento.
+4. **Até 5 rodadas de ferramentas por resposta.** Cada rodada é mais uma chamada paga na chave do usuário.
+5. **Ferramentas ligadas ao agente, fora das versões**, como os documentos. Restaurar uma versão antiga não traz de
+   volta as ferramentas da época.
+
+Ficam de fora: servidores MCP e login OAuth em APIs. Testar ataques ao agente é a Fase 5.
+
 ---
 
 ## 10. Agentes de demonstração
