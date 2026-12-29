@@ -209,3 +209,19 @@ async def test_leaving_closes_the_provider_at_once() -> None:
     await events.aclose()
 
     assert closed
+
+
+async def test_a_part_of_the_tokens_is_not_shown_as_the_total() -> None:
+    class CountsAtTheEnd(FakeLLM):
+        async def stream(self, request: LLMRequest) -> AsyncGenerator[LLMEvent]:
+            async for event in super().stream(request):
+                yield replace(event, input_tokens=None) if isinstance(event, LLMStarted) else event
+
+    llm = CountsAtTheEnd()
+    llm.script = [asks_for(("rooms", {}))]
+
+    events = await run(llm, Tools())
+
+    assert [e.input_tokens for e in events if isinstance(e, LLMStarted)] == [None, None]
+    assert isinstance(events[-1], LLMResponse)
+    assert events[-1].input_tokens == 200

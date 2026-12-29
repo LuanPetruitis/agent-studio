@@ -47,7 +47,7 @@ AgentEvent = LLMEvent | ToolStarted | ToolFinished
 
 
 def _add(total: int | None, more: int | None) -> int | None:
-    """None is unknown, and only a refusal can leave it so."""
+    """None is unknown. Only a refusal ends without numbers, and what came before it counts."""
     return None if total is None and more is None else (total or 0) + (more or 0)
 
 
@@ -98,7 +98,10 @@ async def run_agent(
             async for event in stream:
                 match event:
                     case LLMStarted(model, tokens):
-                        yield LLMStarted(model, _add(input_tokens, tokens))
+                        # Some providers only tell at the end. A part is not the total
+                        yield LLMStarted(
+                            model, None if tokens is None else (input_tokens or 0) + tokens
+                        )
                     case TextDelta():
                         if texts and not wrote:
                             yield TextDelta("\n\n")

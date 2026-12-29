@@ -1,6 +1,7 @@
 """An agent that uses its tools in a conversation, from the message to what is saved."""
 
 import asyncio
+import math
 import re
 from datetime import datetime
 from typing import Any
@@ -124,12 +125,13 @@ async def test_the_agent_calls_the_api_and_the_call_is_saved(
     assert llm.requests[1].rounds[0].answers[0].text == '{"rooms": 2}'
 
 
+@pytest.mark.parametrize("model", ["claude-opus-5-6", "gpt-6-luna", "gemini-helium"])
 async def test_the_model_never_sees_the_address_or_the_token(
-    app: FastAPI, client: AsyncClient, llm: FakeLLM
+    app: FastAPI, client: AsyncClient, llm: FakeLLM, model: str
 ) -> None:
     llm.script = [asks_for(("rooms", {"day": "2027-01-10"}))]
     async with outside_api(app, ANSWER) as (origin, _):
-        await ask(client, await start(app, client, origin))
+        await ask(client, await start(app, client, origin, model))
 
     first, second = llm.requests
     assert [tool.name for tool in first.tools] == ["rooms"]
@@ -158,7 +160,7 @@ async def test_the_model_knows_the_date_but_the_system_prompt_does_not(
 async def test_what_the_model_invents_is_explained_to_it(
     app: FastAPI, client: AsyncClient, llm: FakeLLM, name: str
 ) -> None:
-    llm.script = [asks_for((name, {"day": "tomorrow", "a\x00": ["\ud83d\x00"]}))]
+    llm.script = [asks_for((name, {"day": "tomorrow", "a\x00": ["\ud83d\x00", math.inf]}))]
     async with outside_api(app, ANSWER) as (origin, requests):
         [*_, (_, done)] = await ask(client, await start(app, client, origin))
 
@@ -166,7 +168,7 @@ async def test_what_the_model_invents_is_explained_to_it(
     [call] = done["tool_calls"]
     assert call["name"] == name.replace("\x00", "")
     assert call["outcome"] == "invalid_arguments"
-    assert call["arguments"] == {"day": "tomorrow", "a": ["?"]}  # what Postgres accepts
+    assert call["arguments"] == {"day": "tomorrow", "a": ["?", "inf"]}  # what Postgres accepts
     assert llm.requests[1].rounds[0].answers[0].failed
 
 
@@ -184,12 +186,11 @@ async def test_a_long_result_is_read_whole_but_saved_in_part(
     assert len(done["tool_calls"][0]["text"]) == 2000
 
 
-@pytest.mark.parametrize(("model", "enabled"), [("claude-opus-5-6", False), ("gpt-6-luna", True)])
-async def test_tools_that_are_not_offered(
-    app: FastAPI, client: AsyncClient, llm: FakeLLM, model: str, enabled: bool
+async def test_a_disabled_tool_is_not_offered(
+    app: FastAPI, client: AsyncClient, llm: FakeLLM
 ) -> None:
     async with outside_api(app, ANSWER) as (origin, _):
-        await ask(client, await start(app, client, origin, model, enabled=enabled))
+        await ask(client, await start(app, client, origin, enabled=False))
 
     assert llm.requests[0].tools == []
     assert "<tools_rules>" not in llm.requests[0].system

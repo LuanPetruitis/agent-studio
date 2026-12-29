@@ -1,5 +1,6 @@
 """Conversation rules. The model has no memory: the history is sent again on every message."""
 
+import math
 import time
 from collections.abc import AsyncGenerator, AsyncIterator
 from contextlib import asynccontextmanager
@@ -52,9 +53,6 @@ TITLE_LENGTH = 120
 
 # Of each result, to show later what the agent read. The model read all of it
 SAVED_RESULT_LENGTH = 2_000
-
-# The other adapters learn it in the next step
-PROVIDERS_WITH_TOOLS: set[Provider] = {"anthropic"}
 LIST_LIMIT = 100
 
 # If the server dies while answering, the conversation is free again after this time
@@ -226,6 +224,8 @@ def make_storable(value: Any) -> Any:
     match value:
         case str():
             return value.replace("\x00", "").encode("utf-8", "replace").decode()
+        case float() if not math.isfinite(value):
+            return str(value)
         case dict():
             return {make_storable(key): make_storable(item) for key, item in value.items()}
         case list():
@@ -387,11 +387,7 @@ async def open_answer(
                 text,
                 history[-2].text if history else None,
             )
-            tools = (
-                await prepare_tools(session, vault, agent.id)
-                if provider in PROVIDERS_WITH_TOOLS
-                else []
-            )
+            tools = await prepare_tools(session, vault, agent.id)
             by_name = {tool.definition.name: tool for tool in tools}
 
             async def run(name: str, arguments: dict[str, Any]) -> ToolResult:
