@@ -2,12 +2,12 @@
 
 import { type SubmitEvent, type ReactNode, useEffect, useId, useRef, useState } from "react";
 
+import { Field } from "@/components/form-field";
 import { MissingKeyNotice } from "@/components/missing-key-notice";
 import { Notice } from "@/components/notice";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { NativeSelect, NativeSelectOptGroup, NativeSelectOption } from "@/components/ui/native-select";
 import { Textarea } from "@/components/ui/textarea";
 import {
@@ -300,32 +300,5 @@ function Section({
       </CardHeader>
       <CardContent className="space-y-4">{children}</CardContent>
     </Card>
-  );
-}
-
-function Field({
-  id,
-  label,
-  hint,
-  error,
-  children,
-}: {
-  id: string;
-  label: string;
-  hint?: string;
-  error?: string;
-  children: ReactNode;
-}) {
-  return (
-    <div className="space-y-1.5">
-      <Label htmlFor={id}>{label}</Label>
-      {children}
-      <p
-        id={`${id}-help`}
-        className={error ? "text-sm text-destructive" : "text-sm text-muted-foreground"}
-      >
-        {error ?? hint}
-      </p>
-    </div>
   );
 }
