@@ -1,9 +1,11 @@
 """What the rest of the app knows about an LLM. No provider SDK is imported here."""
 
 from collections.abc import AsyncGenerator
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from decimal import Decimal
-from typing import Literal, Protocol
+from typing import Any, Literal, Protocol
+
+from app.schemas.tool import ToolDefinition
 
 
 @dataclass(frozen=True)
@@ -13,12 +15,41 @@ class ChatMessage:
 
 
 @dataclass(frozen=True)
+class ToolCall:
+    """What the model asks us to run. The id links it to its answer."""
+
+    id: str
+    name: str
+    arguments: dict[str, Any]
+
+
+@dataclass(frozen=True)
+class ToolAnswer:
+    call_id: str
+    text: str
+    failed: bool
+
+
+@dataclass(frozen=True)
+class ToolRound:
+    """One turn of the model that asked for tools, and what we answered."""
+
+    # In the format of the provider, with encrypted reasoning: only its adapter may open it
+    turn: Any
+    answers: list[ToolAnswer]
+
+
+@dataclass(frozen=True)
 class LLMRequest:
     model: str
     system: str
     messages: list[ChatMessage]
     effort: Literal["low", "medium", "high", "xhigh", "max"]
     max_tokens: int
+    tools: list[ToolDefinition] = field(default_factory=list)
+    # What already happened in this answer, after the last message
+    rounds: list[ToolRound] = field(default_factory=list)
+    may_call_tools: bool = True
 
 
 @dataclass(frozen=True)
@@ -53,6 +84,10 @@ class LLMResponse:
     output_tokens: int | None
     # Every attempt, in dollars. None when the price of some model is unknown.
     cost_usd: Decimal | None
+    # Not empty: the answer is not finished, the model is waiting for these
+    calls: list[ToolCall] = field(default_factory=list)
+    # To send back in a ToolRound
+    turn: Any = None
 
 
 LLMEvent = LLMStarted | TextDelta | LLMResponse

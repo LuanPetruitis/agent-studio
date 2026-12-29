@@ -1,7 +1,7 @@
 """The only module that knows the Anthropic SDK."""
 
 import logging
-from collections.abc import AsyncGenerator
+from collections.abc import AsyncGenerator, Sequence
 from decimal import Decimal
 
 from anthropic import (
@@ -11,7 +11,7 @@ from anthropic import (
     EnforcedSpendLimitReachedError,
     omit,
 )
-from anthropic.types.beta import BetaMessageParam, BetaUsage
+from anthropic.types.beta import BetaContentBlock, BetaMessageParam, BetaUsage
 
 from app.llm.base import (
     ChatMessage,
@@ -24,6 +24,7 @@ from app.llm.base import (
     LLMUnreachableError,
     Outcome,
     TextDelta,
+    ToolCall,
     describe_causes,
 )
 from app.llm.pricing import token_cost
@@ -52,6 +53,41 @@ def to_param(message: ChatMessage) -> BetaMessageParam:
     if message.role == "user":
         return {"role": "user", "content": message.text}
     return {"role": "assistant", "content": message.text}
+
+
+def build_messages(request: LLMRequest) -> list[BetaMessageParam]:
+    messages = [to_param(message) for message in request.messages]
+    for tool_round in request.rounds:
+        messages.append({"role": "assistant", "content": tool_round.turn})
+        messages.append(
+            {
+                "role": "user",
+                "content": [
+                    {
+                        "type": "tool_result",
+                        "tool_use_id": answer.call_id,
+                        "content": answer.text,
+                        "is_error": answer.failed,
+                    }
+                    for answer in tool_round.answers
+                ],
+            }
+        )
+    return messages
+
+
+def to_send_back(content: Sequence[BetaContentBlock]) -> list[BetaContentBlock]:
+    """The turn as the API wants it again: whole, with the encrypted reasoning.
+
+    The exception is when another model took over after a refusal. The reasoning and the calls of
+    the first one are left out, and those calls must not run either.
+    """
+    switches = [i for i, block in enumerate(content) if block.type == "fallback"]
+    last_switch = switches[-1] if switches else -1
+    abandoned = ("tool_use", "thinking", "redacted_thinking")
+    return [
+        block for i, block in enumerate(content) if i > last_switch or block.type not in abandoned
+    ]
 
 
 def total_cost(model: str, usage: BetaUsage) -> Decimal | None:
@@ -83,7 +119,19 @@ class AnthropicLLM:
             async with self._client.beta.messages.stream(
                 model=request.model,
                 system=request.system,
-                messages=[to_param(message) for message in request.messages],
+                messages=build_messages(request),
+                tools=[
+                    {
+                        "name": tool.name,
+                        "description": tool.description,
+                        "input_schema": tool.input_schema,
+                    }
+                    for tool in request.tools
+                ]
+                or omit,
+                tool_choice={"type": "none"}
+                if request.tools and not request.may_call_tools
+                else omit,
                 max_tokens=request.max_tokens,
                 output_config={"effort": request.effort},
                 fallbacks="default" if has_fallback else omit,
@@ -128,6 +176,7 @@ class AnthropicLLM:
         # The content also has reasoning blocks: keep only the text meant for the user.
         # A refusal may leave half a sentence behind, which must not be shown.
         text = "".join(block.text for block in message.content if block.type == "text")
+        turn = to_send_back(message.content)
         yield LLMResponse(
             text="" if outcome == "refused" else text,
             outcome=outcome,
@@ -135,6 +184,15 @@ class AnthropicLLM:
             input_tokens=message.usage.input_tokens,
             output_tokens=message.usage.output_tokens,
             cost_usd=total_cost(message.model, message.usage),
+            # Any other reason means that the last call may be incomplete
+            calls=[
+                ToolCall(block.id, block.name, dict(block.input))
+                for block in turn
+                if block.type == "tool_use"
+            ]
+            if message.stop_reason == "tool_use"
+            else [],
+            turn=turn,
         )
 
 

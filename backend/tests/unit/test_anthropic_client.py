@@ -3,6 +3,7 @@
 import asyncio
 import json
 from collections.abc import Callable
+from dataclasses import replace
 from decimal import Decimal
 from typing import Any
 
@@ -21,7 +22,11 @@ from app.llm.base import (
     LLMUnavailableError,
     LLMUnreachableError,
     TextDelta,
+    ToolAnswer,
+    ToolCall,
+    ToolRound,
 )
+from app.schemas.tool import ToolDefinition
 
 Handler = Callable[[httpx2.Request], httpx2.Response]
 
@@ -293,3 +298,157 @@ async def test_closing_the_generator_closes_the_connection() -> None:
     await events.aclose()
 
     assert body.closed
+
+
+SCHEMA = {"type": "object", "properties": {"day": {"type": "string"}}}
+TOOLS = [ToolDefinition(name="rooms", description="Lists the rooms.", input_schema=SCHEMA)]
+
+
+def block(index: int, content: dict[str, Any], *deltas: dict[str, Any]) -> list[dict[str, Any]]:
+    return [
+        {"type": "content_block_start", "index": index, "content_block": content},
+        *({"type": "content_block_delta", "index": index, "delta": delta} for delta in deltas),
+        {"type": "content_block_stop", "index": index},
+    ]
+
+
+def thinking(index: int, signature: str) -> list[dict[str, Any]]:
+    empty = {"type": "thinking", "thinking": "", "signature": ""}
+    return block(index, empty, {"type": "signature_delta", "signature": signature})
+
+
+def tool_use(index: int, id: str, *pieces: str) -> list[dict[str, Any]]:
+    empty = {"type": "tool_use", "id": id, "name": "rooms", "input": {}}
+    return block(index, empty, *({"type": "input_json_delta", "partial_json": p} for p in pieces))
+
+
+def turn(*blocks: list[dict[str, Any]], stop_reason: str = "tool_use") -> bytes:
+    end = {"type": "message_delta", "delta": {"stop_reason": stop_reason, "stop_sequence": None},
+           "usage": {"output_tokens": 34}}  # fmt: skip
+    return sse(START, *(event for item in blocks for event in item), end, {"type": "message_stop"})
+
+
+async def send_back(response: LLMResponse, *answers: ToolAnswer, **changes: Any) -> dict[str, Any]:
+    """Continue after these answers, and return the body that the provider received."""
+    bodies: list[dict[str, Any]] = []
+
+    def handler(request: httpx2.Request) -> httpx2.Response:
+        bodies.append(json.loads(request.content))
+        return stream_response(answer())
+
+    rounds = [ToolRound(turn=response.turn, answers=list(answers))]
+    request = replace(build_request(), tools=TOOLS, rounds=rounds, **changes)
+    await read_answer(build_llm(handler), request)
+    return bodies[0]
+
+
+async def test_a_turn_with_calls_goes_back_whole() -> None:
+    text = block(1, {"type": "text", "text": ""}, {"type": "text_delta", "text": "Wait"})
+    body = turn(
+        thinking(0, "encrypted"),
+        text,
+        tool_use(2, "toolu_1", '{"da', 'y": "2027-01-10"}'),
+        tool_use(3, "toolu_2"),
+    )
+    request = replace(build_request(), tools=TOOLS)
+
+    response = await read_answer(build_llm(lambda _: stream_response(body)), request)
+
+    assert (response.text, response.outcome) == ("Wait", "complete")
+    assert response.calls == [
+        ToolCall("toolu_1", "rooms", {"day": "2027-01-10"}),
+        ToolCall("toolu_2", "rooms", {}),
+    ]
+
+    sent = await send_back(
+        response,
+        ToolAnswer("toolu_1", "Two rooms", failed=False),
+        ToolAnswer("toolu_2", "Which day?", failed=True),
+    )
+    assert sent["tools"] == [
+        {"name": "rooms", "description": "Lists the rooms.", "input_schema": SCHEMA}
+    ]
+    assert "tool_choice" not in sent
+    *_, question, assistant, results = sent["messages"]
+    assert question == {"role": "user", "content": "Bye"}
+    assert assistant == {
+        "role": "assistant",
+        "content": [
+            {"type": "thinking", "thinking": "", "signature": "encrypted"},
+            {"type": "text", "text": "Wait"},
+            {"type": "tool_use", "id": "toolu_1", "name": "rooms", "input": {"day": "2027-01-10"}},
+            {"type": "tool_use", "id": "toolu_2", "name": "rooms", "input": {}},
+        ],
+    }
+    assert results == {
+        "role": "user",
+        "content": [
+            {"type": "tool_result", "tool_use_id": "toolu_1", "content": "Two rooms",
+             "is_error": False},
+            {"type": "tool_result", "tool_use_id": "toolu_2", "content": "Which day?",
+             "is_error": True},
+        ],
+    }  # fmt: skip
+
+
+async def test_the_last_request_keeps_the_tools_but_forbids_calling() -> None:
+    response = await read_answer(build_llm(lambda _: stream_response(turn(tool_use(0, "toolu_1")))))
+
+    sent = await send_back(
+        response, ToolAnswer("toolu_1", "Two rooms", failed=False), may_call_tools=False
+    )
+
+    assert sent["tool_choice"] == {"type": "none"}
+    assert len(sent["tools"]) == 1
+
+
+async def test_without_tools_nothing_about_them_is_sent() -> None:
+    bodies: list[dict[str, Any]] = []
+
+    def handler(request: httpx2.Request) -> httpx2.Response:
+        bodies.append(json.loads(request.content))
+        return stream_response(answer())
+
+    await read_answer(build_llm(handler), replace(build_request(), may_call_tools=False))
+
+    assert not {"tools", "tool_choice"} & bodies[0].keys()
+
+
+@pytest.mark.parametrize("stop_reason", ["max_tokens", "refusal", "model_context_window_exceeded"])
+async def test_a_call_that_may_be_incomplete_is_not_made(stop_reason: str) -> None:
+    body = turn(tool_use(0, "toolu_1", '{"day": "2027'), stop_reason=stop_reason)
+
+    response = await read_answer(build_llm(lambda _: stream_response(body)))
+
+    assert response.calls == []
+
+
+async def test_calls_of_a_model_that_was_replaced_are_abandoned() -> None:
+    switch = {"type": "fallback", "from": {"model": "claude-opus-5-6"},
+              "to": {"model": "claude-opus-4-8"},
+              "trigger": {"type": "refusal", "category": "cyber"}}  # fmt: skip
+    body = turn(
+        thinking(0, "of the first"),
+        block(1, {"type": "text", "text": ""}, {"type": "text_delta", "text": "Wait"}),
+        tool_use(2, "toolu_old"),
+        block(3, switch),
+        thinking(4, "of the second"),
+        tool_use(5, "toolu_also_old"),
+        block(6, switch),
+        thinking(7, "of the third"),
+        tool_use(8, "toolu_new"),
+    )
+
+    response = await read_answer(build_llm(lambda _: stream_response(body)))
+
+    assert [call.id for call in response.calls] == ["toolu_new"]
+    sent = await send_back(response, ToolAnswer("toolu_new", "Two rooms", failed=False))
+    content = sent["messages"][-2]["content"]
+    assert [item["type"] for item in content] == [
+        "text",
+        "fallback",
+        "fallback",
+        "thinking",
+        "tool_use",
+    ]
+    assert content[3]["signature"] == "of the third"
