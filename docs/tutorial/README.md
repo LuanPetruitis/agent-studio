@@ -44,3 +44,4 @@ Capítulos de estudo gerados a cada etapa do projeto. Siga na ordem.
 | 2 | 09 | [Telas de documentos](fase-02-etapa-09-telas-de-documentos.md) | Envio de arquivos, polling, estados de um trabalho em segundo plano |
 | 2 | 10 | [OCR](fase-02-etapa-10-ocr.md) | Ler imagens, escolher medindo, ordem de leitura, limites de memória |
 | 2 | 11 | [Revisão da fase](fase-02-etapa-11-revisao.md) | Os dois caminhos do RAG, onde nasce uma resposta errada, busca com OCR, roteiro de entrevista |
+| 3 | 01 | [API de demonstração](fase-03-etapa-01-api-de-demonstracao.md) | O que é uma ferramenta, uma API lida por um modelo, gabarito previsível, reservas simultâneas |
