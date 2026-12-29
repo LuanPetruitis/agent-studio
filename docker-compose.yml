@@ -100,6 +100,16 @@ services:
       retries: 6
       start_period: 20s
 
+  # Fictional inn, called by the tools of the demo agents. It has no real data
+  demo-apis:
+    build: ./demo-apis
+    restart: unless-stopped
+    environment:
+      # not a secret: it only protects invented data, on this machine
+      DEMO_API_TOKEN: ${DEMO_API_TOKEN:-demo-token}
+    ports:
+      - "127.0.0.1:${DEMO_API_PORT:-8200}:8000"
+
 networks:
   default:
     # Docker uses only IPv4 by default. With both, a connection that fails on one uses the other

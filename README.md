@@ -20,7 +20,7 @@ sobe documentos, cadastra APIs, testa no playground e acompanha métricas.
 | 1 | Agente simples (chat com streaming, versões, histórico de conversas) | ✅ concluída |
 | 1.5 | Usuários, provedores (Claude, ChatGPT, Gemini) e chaves próprias | ✅ concluída |
 | 2 | RAG (documentos, OCR, busca híbrida, citações) | ✅ concluída |
-| 3 | Ferramentas (tool use) | ⏳ |
+| 3 | Ferramentas (tool use) | 🚧 em andamento |
 | 4 | Evals (suíte de testes, LLM-as-judge) | ⏳ |
 | 5 | Segurança (prompt injection, SSRF, isolamento) | ⏳ |
 | 6 | Observabilidade e custo | ⏳ |
@@ -72,8 +72,6 @@ agent-studio/
 └── PLANO.md
 ```
 
-> A pasta `demo-apis/` é criada na etapa em que ganha código.
-
 ## Como rodar
 
 Você só precisa do Docker:
@@ -87,6 +85,7 @@ da Anthropic, da OpenAI ou do Google. Cada pessoa usa e paga a própria chave.
 
 - Página: http://localhost:3000
 - API: http://localhost:8000/docs
+- API de demonstração (uma pousada fictícia): http://localhost:8200/docs
 - Banco: `localhost:5433`
 
 Os arquivos em `backend/app` e `frontend/src` recarregam sozinhos ao serem editados. O comando cria
@@ -98,8 +97,8 @@ chaves salvas pelos usuários: guarde uma cópia dela. Rode `make` para ver todo
 Rodam na sua máquina e precisam do [uv](https://docs.astral.sh/uv/) e do Node.js:
 
 ```bash
-(cd backend && uv sync) && (cd frontend && npm ci)   # só na primeira vez
-make check                                           # lint, tipos, testes e build
+(cd backend && uv sync) && (cd demo-apis && uv sync) && (cd frontend && npm ci)   # só na primeira vez
+make check   # lint, tipos, testes e build
 ```
 
 ## Licença

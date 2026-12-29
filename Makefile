@@ -1,5 +1,5 @@
 .DEFAULT_GOAL := help
-.PHONY: help vault-key up down logs ps db model measure-search migrate migration format check check-backend check-frontend
+.PHONY: help vault-key up down logs ps db model measure-search migrate migration format check check-backend check-demo check-frontend
 
 help: ## Show this help
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk -F ':.*## ' '{printf "  %-16s %s\n", $$1, $$2}'
@@ -43,10 +43,13 @@ migration: ## Create a migration from model changes: make migration m="add agent
 format: ## Format and auto-fix the backend code
 	cd backend && uv run ruff format . && uv run ruff check --fix .
 
-check: check-backend check-frontend ## Run every check: lint, types, tests and build
+check: check-backend check-demo check-frontend ## Run every check: lint, types, tests and build
 
 check-backend: db model ## Lint, type-check and test the backend
 	cd backend && uv run ruff check . && uv run ruff format --check . && uv run mypy && uv run pytest
+
+check-demo: ## Lint, type-check and test the demo API
+	cd demo-apis && uv run ruff check . && uv run ruff format --check . && uv run mypy && uv run pytest
 
 check-frontend: ## Lint, type-check, test and build the frontend
 	cd frontend && npm run lint && npm run typecheck && npm test && npm run build
