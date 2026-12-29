@@ -5,8 +5,13 @@ from collections.abc import AsyncGenerator
 from decimal import Decimal
 
 import httpx2
-from openai import APIConnectionError, APIError, APIStatusError, AsyncOpenAI
-from openai.types.responses import EasyInputMessageParam, Response, ResponseInputParam
+from openai import APIConnectionError, APIError, APIStatusError, AsyncOpenAI, omit
+from openai.types.responses import (
+    EasyInputMessageParam,
+    Response,
+    ResponseInputParam,
+    ResponseOutputItem,
+)
 
 from app.llm.base import (
     ChatMessage,
@@ -20,7 +25,10 @@ from app.llm.base import (
     LLMUnreachableError,
     Outcome,
     TextDelta,
+    ToolAnswer,
+    ToolCall,
     describe_causes,
+    parse_arguments,
 )
 from app.llm.pricing import token_cost
 
@@ -74,7 +82,24 @@ def build_input(request: LLMRequest) -> ResponseInputParam:
         "role": "developer",
         "content": request.system,
     }
-    return [system, *(to_param(message) for message in request.messages)]
+    items: ResponseInputParam = [system, *(to_param(message) for message in request.messages)]
+    for tool_round in request.rounds:
+        # Everything that the model wrote, with the encrypted reasoning and the progress notes
+        items.extend(tool_round.turn)
+        for answer in tool_round.answers:
+            items.append(
+                {
+                    "type": "function_call_output",
+                    "call_id": answer.call_id,
+                    "output": describe_answer(answer),
+                }
+            )
+    return items
+
+
+def describe_answer(answer: ToolAnswer) -> str:
+    """OpenAI has no field for a failure, so the text must say it."""
+    return f"[The call failed.]\n{answer.text}" if answer.failed else answer.text
 
 
 def request_error(exc: APIError) -> LLMError:
@@ -130,7 +155,7 @@ def total_cost(response: Response) -> Decimal | None:
     )
 
 
-def to_response(response: Response) -> LLMResponse:
+def to_response(response: Response, turn: list[ResponseOutputItem]) -> LLMResponse:
     if response.usage is None:
         logger.warning("LLM answer without the number of tokens")
         raise LLMUnavailableError
@@ -149,6 +174,15 @@ def to_response(response: Response) -> LLMResponse:
         input_tokens=response.usage.input_tokens,
         output_tokens=response.usage.output_tokens,
         cost_usd=total_cost(response),
+        # In an incomplete answer, the last call may be cut in the middle
+        calls=[
+            ToolCall(item.call_id, item.name, parse_arguments(item.arguments))
+            for item in turn
+            if item.type == "function_call"
+        ]
+        if outcome == "complete"
+        else [],
+        turn=turn,
     )
 
 
@@ -159,12 +193,27 @@ class OpenAILLM:
     async def stream(self, request: LLMRequest) -> AsyncGenerator[LLMEvent]:
         final: Response | None = None
         notes: set[str] = set()
+        turn: dict[int, ResponseOutputItem] = {}
         try:
             async with await self._client.responses.create(
                 model=request.model,
                 input=build_input(request),
                 reasoning={"effort": request.effort},
                 max_output_tokens=request.max_tokens,
+                tools=[
+                    {
+                        "type": "function",
+                        "name": tool.name,
+                        "description": tool.description,
+                        "parameters": tool.input_schema,
+                        # Strict mode demands every parameter, even the optional ones. We check
+                        # the values anyway before each call
+                        "strict": False,
+                    }
+                    for tool in request.tools
+                ]
+                or omit,
+                tool_choice="none" if request.tools and not request.may_call_tools else omit,
                 # By default OpenAI keeps the conversation for 30 days or more. We send the
                 # whole history every time, so it does not need to.
                 store=False,
@@ -177,6 +226,9 @@ class OpenAILLM:
                         case "response.output_item.added":
                             if event.item.type == "message" and event.item.phase == "commentary":
                                 notes.add(event.item.id)
+                        case "response.output_item.done":
+                            # Only here the encrypted reasoning is sure to be whole
+                            turn[event.output_index] = event.item
                         case "response.output_text.delta":
                             if event.item_id not in notes:
                                 yield TextDelta(event.delta)
@@ -201,7 +253,7 @@ class OpenAILLM:
             # The connection was closed politely, but before the end of the answer
             logger.warning("LLM stream ended without a final event")
             raise LLMUnavailableError
-        yield to_response(final)
+        yield to_response(final, [turn[index] for index in sorted(turn)])
 
 
 def create_openai_client(api_key: str) -> AsyncOpenAI:

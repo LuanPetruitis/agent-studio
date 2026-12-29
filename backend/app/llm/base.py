@@ -1,5 +1,6 @@
 """What the rest of the app knows about an LLM. No provider SDK is imported here."""
 
+import json
 from collections.abc import AsyncGenerator
 from dataclasses import dataclass, field
 from decimal import Decimal
@@ -21,6 +22,20 @@ class ToolCall:
     id: str
     name: str
     arguments: dict[str, Any]
+
+
+def parse_arguments(text: str) -> dict[str, Any]:
+    """Read the arguments that a model wrote as JSON text. It never fails: the model may."""
+    if not text.strip():
+        return {}  # a tool without parameters
+    try:
+        value = json.loads(text)
+        # Python reads more than it can send: infinity, or half of an emoji
+        json.dumps(value, ensure_ascii=False, allow_nan=False).encode()
+    except (ValueError, RecursionError):
+        value = None
+    # No tool has this parameter, so the call is refused and the model is told why
+    return value if isinstance(value, dict) else {"not_a_json_object": text[:200]}
 
 
 @dataclass(frozen=True)
@@ -87,7 +102,7 @@ class LLMResponse:
     # Not empty: the answer is not finished, the model is waiting for these
     calls: list[ToolCall] = field(default_factory=list)
     # To send back in a ToolRound
-    turn: Any = None
+    turn: Any = field(default=None, compare=False, repr=False)
 
 
 LLMEvent = LLMStarted | TextDelta | LLMResponse

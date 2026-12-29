@@ -4,6 +4,7 @@ import asyncio
 import json
 import logging
 from collections.abc import Callable
+from dataclasses import replace
 from decimal import Decimal
 from typing import Any
 
@@ -22,8 +23,12 @@ from app.llm.base import (
     LLMUnavailableError,
     LLMUnreachableError,
     TextDelta,
+    ToolAnswer,
+    ToolCall,
+    ToolRound,
 )
 from app.llm.openai_client import OpenAILLM, create_openai_client
+from app.schemas.tool import ToolDefinition
 
 Handler = Callable[[httpx2.Request], httpx2.Response]
 
@@ -49,12 +54,12 @@ def answering(*events: dict[str, Any]) -> OpenAILLM:
     return build_llm(lambda _: stream_response(sse(*events)))
 
 
-async def read_events(llm: OpenAILLM) -> list[LLMEvent]:
-    return [event async for event in llm.stream(REQUEST)]
+async def read_events(llm: OpenAILLM, request: LLMRequest = REQUEST) -> list[LLMEvent]:
+    return [event async for event in llm.stream(request)]
 
 
-async def read_answer(llm: OpenAILLM) -> LLMResponse:
-    answer = (await read_events(llm))[-1]
+async def read_answer(llm: OpenAILLM, request: LLMRequest = REQUEST) -> LLMResponse:
+    answer = (await read_events(llm, request))[-1]
     assert isinstance(answer, LLMResponse)
     return answer
 
@@ -364,3 +369,125 @@ async def test_the_client_waits_for_a_long_reasoning() -> None:
     async with create_openai_client("fake") as client:
         assert isinstance(client.timeout, httpx2.Timeout)
         assert client.timeout.read == 300
+
+
+SCHEMA = {"type": "object", "properties": {"day": {"type": "string"}}, "required": []}
+WITH_TOOLS = replace(
+    REQUEST,
+    tools=[ToolDefinition(name="rooms", description="Lists the rooms.", input_schema=SCHEMA)],
+)
+ENCRYPTED = {"id": "rs_1", "type": "reasoning", "summary": [], "encrypted_content": "encrypted"}
+NOTE = message(text_part("Let me see"), item_id="msg_0", phase="commentary")
+
+
+def function_call(call_id: str, arguments: str = "{}") -> dict[str, Any]:
+    return {
+        "id": f"fc_{call_id}", "type": "function_call", "status": "completed",
+        "call_id": call_id, "name": "rooms", "arguments": arguments,
+    }  # fmt: skip
+
+
+def turn(*items: dict[str, Any], status: str = "completed", **fields: Any) -> list[dict[str, Any]]:
+    done = [
+        {"type": "response.output_item.done", "output_index": index, "item": item}
+        for index, item in enumerate(items)
+    ]
+    # The final event may bring the reasoning without its encrypted part
+    output = [{**item, "encrypted_content": None} if item is ENCRYPTED else item for item in items]
+    return [CREATED, *done, finished(status, output=output, **fields)]
+
+
+async def body_sent(request: LLMRequest) -> dict[str, Any]:
+    bodies: list[dict[str, Any]] = []
+
+    def handler(received: httpx2.Request) -> httpx2.Response:
+        bodies.append(json.loads(received.content))
+        return stream_response(sse(CREATED, finished()))
+
+    await read_answer(build_llm(handler), request)
+    return bodies[0]
+
+
+async def test_a_turn_with_calls_goes_back_whole() -> None:
+    items = [ENCRYPTED, NOTE, function_call("a", '{"day": "2027-01-10"}'), function_call("b")]
+    response = await read_answer(answering(*turn(*items)), WITH_TOOLS)
+
+    assert (response.outcome, response.text) == ("complete", "")
+    assert response.calls == [
+        ToolCall("a", "rooms", {"day": "2027-01-10"}),
+        ToolCall("b", "rooms", {}),
+    ]
+
+    answers = [ToolAnswer("a", "Two rooms", failed=False), ToolAnswer("b", "Which?", failed=True)]
+    sent = await body_sent(replace(WITH_TOOLS, rounds=[ToolRound(response.turn, answers)]))
+    before = await body_sent(WITH_TOOLS)
+    assert sent["tools"] == [
+        {
+            "type": "function", "name": "rooms", "description": "Lists the rooms.",
+            "parameters": SCHEMA, "strict": False,
+        }
+    ]  # fmt: skip
+    assert "tool_choice" not in sent
+    assert sent["input"] == [
+        *before["input"],
+        *items,
+        {"type": "function_call_output", "call_id": "a", "output": "Two rooms"},
+        {"type": "function_call_output", "call_id": "b", "output": "[The call failed.]\nWhich?"},
+    ]
+
+
+async def test_the_items_go_back_in_order_even_if_they_end_out_of_it() -> None:
+    created, *done, last = turn(ENCRYPTED, function_call("a"), function_call("b"))
+
+    response = await read_answer(answering(created, *reversed(done), last), WITH_TOOLS)
+
+    assert [call.id for call in response.calls] == ["a", "b"]
+    assert [item.type for item in response.turn] == ["reasoning", "function_call", "function_call"]
+
+
+async def test_the_last_request_keeps_the_tools_but_forbids_calling() -> None:
+    sent = await body_sent(replace(WITH_TOOLS, may_call_tools=False))
+
+    assert (sent["tool_choice"], len(sent["tools"])) == ("none", 1)
+    assert (
+        not {"tools", "tool_choice"}
+        & (await body_sent(replace(REQUEST, may_call_tools=False))).keys()
+    )
+
+
+@pytest.mark.parametrize("reason", ["max_output_tokens", "content_filter"])
+async def test_a_call_that_may_be_incomplete_is_not_made(reason: str) -> None:
+    events = turn(
+        function_call("a", '{"day": "2027'),
+        status="incomplete",
+        incomplete_details={"reason": reason},
+    )
+
+    assert (await read_answer(answering(*events), WITH_TOOLS)).calls == []
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        ("", {}),
+        ('{"day": 1}', {"day": 1}),
+        *(
+            (text, {"not_a_json_object": text})
+            for text in (
+                '{"day": ',
+                "[1]",
+                "null",
+                '{"n": NaN}',
+                '{"n": 1e999}',
+                '{"s": "\\ud83d"}',
+            )
+        ),
+        ("[" * 100_000, {"not_a_json_object": "[" * 200}),
+    ],
+)
+async def test_what_the_model_writes_may_not_be_an_object(
+    text: str, expected: dict[str, Any]
+) -> None:
+    response = await read_answer(answering(*turn(function_call("a", text))), WITH_TOOLS)
+
+    assert response.calls == [ToolCall("a", "rooms", expected)]
