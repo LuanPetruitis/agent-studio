@@ -1,13 +1,13 @@
 import type { ApiError } from "@/lib/api";
 
-type ValidationIssue = {
+export type ValidationIssue = {
   type: string;
   loc: (string | number)[];
   ctx?: Record<string, unknown>;
 };
 
 /** The backend owns the rules and says which one failed. Here it only becomes a sentence. */
-function describeIssue({ type, ctx }: ValidationIssue): string {
+export function describeIssue({ type, ctx }: ValidationIssue): string {
   switch (type) {
     case "string_too_long":
     case "too_long":

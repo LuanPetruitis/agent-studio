@@ -6,6 +6,7 @@ import { useEffect, useState } from "react";
 import { AgentAvatar } from "@/components/agents/agent-avatar";
 import { AgentDocuments } from "@/components/agents/agent-documents";
 import { AgentForm } from "@/components/agents/agent-form";
+import { AgentTools } from "@/components/agents/agent-tools";
 import { VersionHistory } from "@/components/agents/version-history";
 import { Chat } from "@/components/chat/chat";
 import { Notice } from "@/components/notice";
@@ -32,6 +33,7 @@ type State =
 const TABS = [
   { id: "config", label: "Configuração" },
   { id: "documents", label: "Documentos" },
+  { id: "tools", label: "Ferramentas" },
   { id: "versions", label: "Versões" },
   // On large screens the chat is always beside the other tabs
   { id: "chat", label: "Testar", className: "lg:hidden" },
@@ -45,6 +47,7 @@ export function AgentEditor({ id }: { id: string }) {
   const [unsaved, setUnsaved] = useState(false);
   const [tab, setTab] = useState<(typeof TABS)[number]["id"]>("config");
   const [documentsOpened, setDocumentsOpened] = useState(false);
+  const [toolsOpened, setToolsOpened] = useState(false);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -129,7 +132,7 @@ export function AgentEditor({ id }: { id: string }) {
             Conversas
           </Link>
         </header>
-        <div role="group" aria-label="Seções do agente" className="flex gap-5 border-b">
+        <div role="group" aria-label="Seções do agente" className="flex flex-wrap gap-x-5 border-b">
           {TABS.map(({ id, label, ...rest }) => (
             <button
               key={id}
@@ -138,6 +141,7 @@ export function AgentEditor({ id }: { id: string }) {
               onClick={() => {
                 setTab(id);
                 if (id === "documents") setDocumentsOpened(true);
+                if (id === "tools") setToolsOpened(true);
               }}
               className={cn(
                 "-mb-px rounded-t border-b-2 pb-2 text-sm outline-none focus-visible:ring-3 focus-visible:ring-ring/50",
@@ -163,6 +167,11 @@ export function AgentEditor({ id }: { id: string }) {
         {documentsOpened && (
           <div className={cn(tab !== "documents" && "hidden")}>
             <AgentDocuments agentId={id} />
+          </div>
+        )}
+        {toolsOpened && (
+          <div className={cn(tab !== "tools" && "hidden")}>
+            <AgentTools agentId={id} />
           </div>
         )}
         {/* Hidden, not removed: what was typed and the conversation must survive the tabs */}

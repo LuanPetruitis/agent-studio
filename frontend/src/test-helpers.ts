@@ -70,7 +70,9 @@ export function mockApi({ keys }: { keys?: Provider[] } = {}) {
     /** An answer that arrives in pieces, controlled by the test. */
     stream: () => {
       let controller!: ReadableStreamDefaultController<Uint8Array>;
-      const body = new ReadableStream<Uint8Array>({ start: (created) => void (controller = created) });
+      const body = new ReadableStream<Uint8Array>({
+        start: (created) => void (controller = created),
+      });
       fetchMock.mockImplementationOnce(async (_url, init) => {
         init?.signal?.addEventListener("abort", () => controller.error(init.signal?.reason));
         return new Response(body);
@@ -157,14 +159,16 @@ export function listed(id: string, title: string, agentName = "Bia"): Conversati
 /** Like mockApi, but answers by address: for screens that ask for several things at once. */
 export function mockRoutes(routes: Record<string, unknown>) {
   const calls: string[] = [];
+  const bodies: Record<string, unknown> = {}; // the last one sent to each address
   vi.stubGlobal("fetch", async (url: string, init?: RequestInit) => {
     const { pathname, search } = new URL(url);
     const key = `${init?.method ?? "GET"} ${pathname}${search}`;
     calls.push(key);
+    if (typeof init?.body === "string") bodies[key] = JSON.parse(init.body);
     const found = await routes[key]; // a promise is an answer that takes its time
     if (found instanceof Response) return found.clone();
     if (found === undefined) throw new TypeError(`Failed to fetch ${key}`);
     return Response.json(found);
   });
-  return { calls, routes };
+  return { calls, routes, bodies };
 }
