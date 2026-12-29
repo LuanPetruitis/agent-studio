@@ -17,6 +17,16 @@ from app.models.tool import AuthKind
 from app.schemas.agent import Name, reject_null_character
 
 ParameterType = Literal["string", "integer", "number", "boolean", "date"]
+ToolOutcome = Literal[
+    "ok",
+    "api_error",  # it answered, with a status of 400 or more
+    "invalid_arguments",
+    "blocked",
+    "redirected",
+    "not_text",
+    "timeout",
+    "unreachable",
+]
 
 # They decide where the request goes or where it ends: a token never belongs in them
 FORBIDDEN_HEADERS = {"host", "connection", "content-length", "transfer-encoding"}
@@ -141,3 +151,22 @@ class ToolResponse(BaseModel):
     enabled: bool
     created_at: datetime
     definition: ToolDefinition
+
+
+class ToolTest(BaseModel):
+    """The values that the model would fill in."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    arguments: dict[str, Any] = Field(default_factory=dict, max_length=50)
+
+
+class ToolResult(BaseModel):
+    """What came from a call. The text is for the model to read, also when it failed."""
+
+    outcome: ToolOutcome
+    # Of the API. None when it did not answer
+    status: int | None
+    text: str
+    truncated: bool = False
+    duration_ms: int = 0

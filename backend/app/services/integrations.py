@@ -1,4 +1,4 @@
-"""The outside APIs of an agent. Only `read_token` returns a token, and only for calling it."""
+"""The outside APIs of an agent. Only `open_integration` returns a token, for calling it."""
 
 from uuid import UUID, uuid4
 
@@ -154,10 +154,13 @@ async def delete_integration(
         raise IntegrationNotFoundError
 
 
-async def read_token(
+async def open_integration(
     session: AsyncSession, vault: Vault, agent_id: UUID, integration_id: UUID
-) -> SecretStr | None:
-    """For callers that already checked who owns the agent. None when the API needs no token."""
+) -> tuple[Integration, SecretStr | None]:
+    """The address and its token, read together so that one always belongs to the other.
+
+    For callers that already checked who owns the agent. None when the API needs no token.
+    """
     integration = await session.scalar(
         select(Integration)
         .where(Integration.id == integration_id, Integration.agent_id == agent_id)
@@ -167,7 +170,7 @@ async def read_token(
     if integration is None:
         raise IntegrationNotFoundError
     if integration.encrypted_token is None:
-        return None
+        return integration, None
     # SecretStr: printing or logging it by accident shows only asterisks
     place = _place(integration.id, integration.base_url)
-    return SecretStr(vault.decrypt(integration.encrypted_token, place))
+    return integration, SecretStr(vault.decrypt(integration.encrypted_token, place))

@@ -3,10 +3,13 @@ from uuid import UUID
 from fastapi import APIRouter, status
 
 from app.core.database import SessionDep
+from app.core.outbound import OutboundDep
+from app.core.vault import VaultDep
 from app.core.workspace import WorkspaceIdDep
 from app.models import Tool
-from app.schemas.tool import ToolResponse, ToolSave
+from app.schemas.tool import ToolResponse, ToolResult, ToolSave, ToolTest
 from app.services import tools as service
+from app.services.tool_calls import call_tool, prepare_tool
 
 router = APIRouter(prefix="/agents/{agent_id}/tools", tags=["tools"])
 
@@ -60,3 +63,18 @@ async def delete_tool(
     agent_id: UUID, tool_id: UUID, session: SessionDep, workspace_id: WorkspaceIdDep
 ) -> None:
     await service.delete_tool(session, workspace_id, agent_id, tool_id)
+
+
+@router.post("/{tool_id}/test")
+async def test_tool(
+    agent_id: UUID,
+    tool_id: UUID,
+    data: ToolTest,
+    session: SessionDep,
+    workspace_id: WorkspaceIdDep,
+    vault: VaultDep,
+    outbound: OutboundDep,
+) -> ToolResult:
+    """Call the API now, as the model would. A call that failed is also a 200: see `outcome`."""
+    tool = await prepare_tool(session, vault, workspace_id, agent_id, tool_id)
+    return await call_tool(outbound, tool, data.arguments)

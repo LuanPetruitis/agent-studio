@@ -13,6 +13,7 @@ dependencies = [
     "email-validator>=2.4.0",
     "fastapi>=0.168.4",
     "google-genai>=3.11.1",
+    "httpcore2>=2.18.1",
     "httpx2>=2.18.1",
     "numpy>=2.5.5",
     "onnxruntime>=1.32.0",

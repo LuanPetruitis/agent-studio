@@ -20,6 +20,7 @@ from app.core.body_limit import BodyLimitMiddleware
 from app.core.config import get_settings
 from app.core.database import create_engine, create_session_factory
 from app.core.origin import OriginCheckMiddleware
+from app.core.outbound import create_outbound
 from app.services.embeddings import LocalEmbedder
 
 
@@ -30,10 +31,12 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     engine = create_engine(settings)
     app.state.session_factory = create_session_factory(engine)
     app.state.http = httpx2.AsyncClient()
+    app.state.outbound = create_outbound(settings)
     app.state.embedder = LocalEmbedder(settings.embedding_model_dir)
     try:
         yield
     finally:
+        await app.state.outbound.aclose()
         await app.state.http.aclose()
         await engine.dispose()
 

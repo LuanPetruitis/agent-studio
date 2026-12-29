@@ -126,6 +126,7 @@ async def test_one_user_cannot_reach_anything_of_another(
         ("PUT", "/agents/{agent_id}/integrations/{integration_id}"): integration,
         ("POST", "/agents/{agent_id}/tools"): tool,
         ("PUT", "/agents/{agent_id}/tools/{tool_id}"): tool,
+        ("POST", "/agents/{agent_id}/tools/{tool_id}/test"): {},
     }
 
     tried = 0
@@ -149,7 +150,7 @@ async def test_one_user_cannot_reach_anything_of_another(
         assert response.status_code == 404, (method, path)
         tried += 1
 
-    assert tried >= 22
+    assert tried >= 23
     assert (await other_client.get("/agents")).json() == []
     assert (await other_client.get("/conversations")).json() == []
     params = {"agent_id": agent["id"]}

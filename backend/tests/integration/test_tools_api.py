@@ -1,4 +1,6 @@
 import asyncio
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 from typing import Any
 from uuid import UUID, uuid4
 
@@ -9,8 +11,9 @@ from sqlalchemy import text
 from sqlalchemy.exc import IntegrityError
 
 from app.core.config import get_settings
+from app.core.outbound import create_outbound, get_outbound
 from app.core.vault import UnreadableSecretError, create_vault
-from app.services.integrations import read_token
+from app.services.integrations import open_integration
 from tests.helpers import create_agent
 
 pytestmark = [
@@ -72,7 +75,7 @@ async def saved_token(app: FastAPI, agent_url: str, integration_id: str) -> str 
     async with app.state.session_factory() as session:
         agent_id = UUID(agent_url.rsplit("/", 1)[-1])
         vault = create_vault(get_settings())
-        token = await read_token(session, vault, agent_id, UUID(integration_id))
+        _, token = await open_integration(session, vault, agent_id, UUID(integration_id))
     return token.get_secret_value() if token else None
 
 
@@ -357,3 +360,81 @@ async def test_the_limits_hold_even_when_sent_together(
 async def test_an_unknown_agent_has_no_tools(client: AsyncClient) -> None:
     for resource in ("tools", "integrations"):
         assert (await client.get(f"/agents/{uuid4()}/{resource}")).status_code == 404
+
+
+@asynccontextmanager
+async def outside_api(app: FastAPI, answer: bytes) -> AsyncIterator[tuple[str, list[str]]]:
+    """A server on this machine, in the place of the demo API, which is the only one allowed."""
+    requests: list[str] = []
+
+    async def handle(reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
+        requests.append((await reader.readuntil(b"\r\n\r\n")).decode())
+        # While the API works, no connection to the database is waiting for it
+        requests.append(str(app.state.session_factory.kw["bind"].pool.checkedout()))
+        writer.write(answer)
+        await writer.drain()
+        writer.close()
+
+    server = await asyncio.start_server(handle, "127.0.0.1", 0)
+    origin = f"http://127.0.0.1:{server.sockets[0].getsockname()[1]}"
+    settings = get_settings().model_copy(update={"demo_api_url": origin})
+    app.dependency_overrides[get_settings] = lambda: settings
+    pool = create_outbound(settings)
+    app.dependency_overrides[get_outbound] = lambda: pool
+    try:
+        yield origin, requests
+    finally:
+        await pool.aclose()
+        server.close()
+
+
+async def test_calling_a_tool_uses_the_saved_token(
+    app: FastAPI, client: AsyncClient, agent_url: str
+) -> None:
+    answer = b"HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: 2\r\n\r\n{}"
+    async with outside_api(app, answer) as (origin, requests):
+        body = integration_body(base_url=f"{origin}/v1")
+        saved = (await client.post(f"{agent_url}/integrations", json=body)).json()
+        tool = (await client.post(f"{agent_url}/tools", json=tool_body(saved["id"]))).json()
+
+        url = f"{agent_url}/tools/{tool['id']}/test"
+        response = await client.post(url, json={"arguments": {"code": "MM-1"}})
+        wrong = await client.post(url, json={})
+
+    assert response.status_code == wrong.status_code == 200
+    assert response.json() | {"duration_ms": 0} == {
+        "outcome": "ok",
+        "status": 200,
+        "text": "{}",
+        "truncated": False,
+        "duration_ms": 0,
+    }
+    assert wrong.json()["outcome"] == "invalid_arguments"
+    request, connections = requests  # the second call did not leave
+    assert request.startswith("GET /v1/bookings/MM-1 HTTP/1.1\r\n")
+    assert f"authorization: Bearer {TOKEN}\r\n" in request
+    assert connections == "0"
+
+
+async def test_an_internal_address_can_be_saved_but_not_called(
+    client: AsyncClient, agent_url: str
+) -> None:
+    body = integration_body(base_url="https://10.0.0.1")
+    saved = (await client.post(f"{agent_url}/integrations", json=body)).json()
+    tool = (await client.post(f"{agent_url}/tools", json=tool_body(saved["id"]))).json()
+
+    response = await client.post(
+        f"{agent_url}/tools/{tool['id']}/test", json={"arguments": {"code": "1"}}
+    )
+
+    assert response.json()["outcome"] == "blocked"
+
+
+async def test_a_tool_of_another_agent_cannot_be_called(
+    client: AsyncClient, agent_url: str, integration: dict[str, Any]
+) -> None:
+    tool = (await client.post(f"{agent_url}/tools", json=tool_body(integration["id"]))).json()
+    other = f"/agents/{(await create_agent(client))['id']}"
+
+    for url in (f"{other}/tools/{tool['id']}/test", f"{agent_url}/tools/{uuid4()}/test"):
+        assert problem(await client.post(url, json={})) == (404, "tool_not_found")
