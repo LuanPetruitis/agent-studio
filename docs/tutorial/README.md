@@ -47,3 +47,4 @@ Capítulos de estudo gerados a cada etapa do projeto. Siga na ordem.
 | 3 | 01 | [API de demonstração](fase-03-etapa-01-api-de-demonstracao.md) | O que é uma ferramenta, uma API lida por um modelo, gabarito previsível, reservas simultâneas |
 | 3 | 02 | [Cadastro de ferramentas](fase-03-etapa-02-cadastro-de-ferramentas.md) | JSON Schema, descrições para o modelo, token preso ao endereço |
 | 3 | 03 | [O executor de chamadas](fase-03-etapa-03-executor-de-chamadas.md) | SSRF, DNS rebinding, validar o que o modelo escreve, limites de tempo e tamanho |
+| 3 | 04 | [O ciclo do agente](fase-03-etapa-04-ciclo-do-agente.md) | Agente como laço, raciocínio criptografado, limite de rodadas, custo somado |
